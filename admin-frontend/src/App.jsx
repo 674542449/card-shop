@@ -1,6 +1,6 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
-import { ConfigProvider, Spin } from 'antd';
+import { Button, ConfigProvider, Result, Spin } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import AdminLayout from './layouts/AdminLayout';
 import { lazyPage } from './navigation';
@@ -94,24 +94,58 @@ const FullPageSpin = () => (
 
 /** Resolves the admin session once and passes it down to AdminLayout. */
 function RequireAuth({ children }) {
-  const [state, setState] = useState({ checking: true, admin: null });
+  const [state, setState] = useState({ checking: true, admin: null, error: '' });
+  const [retrySeq, setRetrySeq] = useState(0);
   const navigate = useNavigate();
 
   useEffect(() => {
     let alive = true;
     getMe()
-      .then((res) => alive && setState({ checking: false, admin: res.data?.data || res.data }))
-      .catch(() => {
+      .then((res) => alive && setState({ checking: false, admin: res.data?.data || res.data, error: '' }))
+      .catch((err) => {
         if (!alive) return;
-        setState({ checking: false, admin: null });
-        navigate('/login', { replace: true });
+        const status = err?.response?.status;
+        if (status === 401) {
+          setState({ checking: false, admin: null, error: '' });
+          navigate('/login', { replace: true });
+          return;
+        }
+        setState({
+          checking: false,
+          admin: null,
+          error:
+            status === 503
+              ? '站点正在执行维护或数据恢复，请稍后重试连接。'
+              : '暂时无法验证管理员会话，请检查网络或服务状态后重试。',
+        });
       });
     return () => {
       alive = false;
     };
-  }, [navigate]);
+  }, [navigate, retrySeq]);
 
   if (state.checking) return <FullPageSpin />;
+  if (state.error) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', background: '#f4f7fb' }}>
+        <Result
+          status="warning"
+          title={state.error}
+          extra={
+            <Button
+              type="primary"
+              onClick={() => {
+                setState({ checking: true, admin: null, error: '' });
+                setRetrySeq((v) => v + 1);
+              }}
+            >
+              重新尝试连接
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
   if (!state.admin) return null;
 
   return children(state.admin);

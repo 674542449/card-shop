@@ -12,7 +12,7 @@ import {
 import { Alert, Button, message, Modal, Popconfirm, Tag, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { getApiTokens, createApiToken, updateApiToken, deleteApiToken } from '../services/api';
-import { formatDateTime, formatDateMinute } from '../utils/orderMeta';
+import { formatDateTime, formatDateMinute, toShanghaiDateTimeString, isRequestCanceled } from '../utils/orderMeta';
 
 export default function ApiTokens() {
   const canWrite = useWritePermission('tokens');
@@ -160,6 +160,9 @@ export default function ApiTokens() {
           const res = await getApiTokens({ page: current, per_page: pageSize, ...filters });
           return { data: res.data.data, total: res.data.total, success: true };
         }}
+        onRequestError={(err) => {
+          if (!isRequestCanceled(err)) message.error('加载 API 令牌列表失败，请刷新重试');
+        }}
         toolBarRender={() =>
           canWrite
             ? [
@@ -198,7 +201,7 @@ export default function ApiTokens() {
         onFinish={async (values) => {
           values = {
             ...values,
-            expires_at: values.expires_at || null,
+            expires_at: toShanghaiDateTimeString(values.expires_at),
             allowed_ips: (values.allowed_ips_text || '')
               .split(/\n|,/)
               .map((v) => v.trim())

@@ -162,10 +162,28 @@
             if (!activePayload || !drQty) return;
             const minQ = Number(activePayload.minQty) || 1;
             const maxQ = Number(activePayload.maxQty) || 1;
-            let q = parseInt(drQty.value, 10);
-            if (Number.isNaN(q) || q < minQ) q = minQ;
-            if (q > maxQ) q = maxQ;
+            const rawStr = drQty.value.trim();
+            const parsedNum = Number(rawStr);
+            const isValidInt = rawStr !== '' && Number.isInteger(parsedNum) && parsedNum >= minQ && parsedNum <= maxQ && drQty.validity.valid;
 
+            if (!isValidInt) {
+                const clampRef = Number.isInteger(parsedNum) ? parsedNum : minQ;
+                if (drQtyMinus) drQtyMinus.disabled = clampRef <= minQ;
+                if (drQtyPlus) drQtyPlus.disabled = clampRef >= maxQ;
+                if (drUnitPrice) drUnitPrice.textContent = '—';
+                if (drTotalPrice) drTotalPrice.textContent = '—';
+                if (drTiersList) {
+                    Array.from(drTiersList.querySelectorAll('[data-tier-min]')).forEach((chip) => {
+                        chip.classList.remove('is-active');
+                    });
+                }
+                if (resetQuote && drForm) {
+                    drForm.dispatchEvent(new CustomEvent('checkout:reset'));
+                }
+                return;
+            }
+
+            const q = parsedNum;
             if (drQtyMinus) drQtyMinus.disabled = q <= minQ;
             if (drQtyPlus) drQtyPlus.disabled = q >= maxQ;
 
@@ -353,6 +371,40 @@
         }
         if (drQty) {
             drQty.addEventListener('input', () => refreshDrawerTotals(true));
+        }
+
+        if (drawer.dataset.hasErrors === '1' && drawer.dataset.oldProduct) {
+            const targetId = Number(drawer.dataset.oldProduct);
+            const matchedCard = Array.from(document.querySelectorAll('[data-product-payload]')).find((card) => {
+                try {
+                    return Number(JSON.parse(card.getAttribute('data-product-payload'))?.id) === targetId;
+                } catch {
+                    return false;
+                }
+            });
+            if (matchedCard) {
+                try {
+                    const data = JSON.parse(matchedCard.getAttribute('data-product-payload'));
+                    openDrawer(data, matchedCard.querySelector('[data-ws-quickbuy]'));
+                    if (drawer.dataset.oldQty && drQty) {
+                        const minQ = Number(data.minQty) || 1;
+                        const maxQ = Number(data.maxQty) || 1;
+                        const restoredQty = parseInt(drawer.dataset.oldQty, 10);
+                        if (!Number.isNaN(restoredQty)) {
+                            drQty.value = String(Math.max(minQ, Math.min(maxQ, restoredQty)));
+                        }
+                    }
+                    if (drawer.dataset.oldCoupon && drCoupon) {
+                        drCoupon.value = drawer.dataset.oldCoupon;
+                    }
+                    if (drawer.dataset.oldPayment && drForm) {
+                        drForm.querySelectorAll('input[name="payment_method"]').forEach((radio) => {
+                            if (radio.value === drawer.dataset.oldPayment) radio.checked = true;
+                        });
+                    }
+                    refreshDrawerTotals(false);
+                } catch {}
+            }
         }
     });
 })();

@@ -6,7 +6,7 @@ import Link from '../components/PermissionLink';
 import useWritePermission from '../hooks/useWritePermission';
 import { allows, canCapability } from '../permissions';
 import api, { getNotifications, retryNotification } from '../services/api';
-import { formatDateTime, NOTIFICATION_STATUSES, NOTIFICATION_TYPES } from '../utils/orderMeta';
+import { formatDateTime, NOTIFICATION_STATUSES, NOTIFICATION_TYPES, isRequestCanceled } from '../utils/orderMeta';
 
 function NotificationsPanel() {
   const canWrite = useWritePermission('notifications');
@@ -100,6 +100,9 @@ function NotificationsPanel() {
           const response = await getNotifications({ page: current, per_page: pageSize, ...filters });
           return { data: response.data.data, total: response.data.total, success: true };
         }}
+        onRequestError={(err) => {
+          if (!isRequestCanceled(err)) message.error('加载通知投递队列失败，请刷新重试');
+        }}
       />
     </>
   );
@@ -164,7 +167,7 @@ export default function TaskCenter() {
                 });
                 return { data: r.data.data, total: r.data.total, success: true };
               } catch (e) {
-                message.error(failure(e));
+                if (!isRequestCanceled(e)) message.error(failure(e));
                 return { data: [], total: 0, success: false };
               }
             }}

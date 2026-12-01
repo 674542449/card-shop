@@ -28,6 +28,9 @@ class OrderFulfilmentService
     // nonzero fractions of a cent must never be rounded by PostgreSQL on insert.
     private const CNY_AMOUNT_PATTERN = '/^\d{1,16}(?:\.\d{1,2}0{0,6})?$/D';
 
+    // Late callbacks on expired orders are only auto-fulfilled within this grace window.
+    private const EXPIRED_FULFILMENT_GRACE_HOURS = 3;
+
     public function __construct(private readonly NotificationQueue $notifications)
     {
     }
@@ -235,11 +238,49 @@ class OrderFulfilmentService
                 return OrderFulfilmentResult::refused($reason);
             }
 
-            if ($order->status !== 'pending'
-                && $order->coupon_id
-                && bccomp((string) $order->discount_amount, '0.00', 2) > 0) {
-                // Acquire Coupon row lock before Card rows to match OrderService::createOrder() and prevent AB-BA deadlocks.
-                Coupon::whereKey($order->coupon_id)->lockForUpdate()->first();
+            if ($source !== 'manual' && $order->status === 'expired'
+                && $order->expires_at && $order->expires_at->lt(now()->subHours(self::EXPIRED_FULFILMENT_GRACE_HOURS))) {
+                $reason = '订单已过期超过 ' . self::EXPIRED_FULFILMENT_GRACE_HOURS . ' 小时，迟到付款需人工核对库存与价格后处理。';
+                if ($receipt) {
+                    $this->recordReview($order, $receipt, PaymentReviewCode::OrderState, $reason);
+                }
+                return OrderFulfilmentResult::refused($reason, $order, true);
+            }
+
+            if ($order->status !== 'pending') {
+                // Lock Product before Coupon and Card rows to match OrderService::createOrder() lock order.
+                $product = \App\Models\Product::whereKey($order->product_id)->with('category')->lockForUpdate()->first();
+                if ($source !== 'manual') {
+                    if (!$product || !$product->is_active || ($product->category && !$product->category->is_active)) {
+                        $reason = '商品已下架或不存在，迟到付款无法自动发货，请人工核对处理。';
+                        if ($receipt) {
+                            $this->recordReview($order, $receipt, PaymentReviewCode::OrderState, $reason);
+                        }
+                        return OrderFulfilmentResult::refused($reason, $order, true);
+                    }
+                    if (bccomp($product->getEffectivePrice((int) $order->quantity), (string) $order->unit_price, 2) > 0) {
+                        $reason = '商品当前售价已上调，迟到付款无法按历史过期低价自动发货，请人工核对处理。';
+                        if ($receipt) {
+                            $this->recordReview($order, $receipt, PaymentReviewCode::OrderState, $reason);
+                        }
+                        return OrderFulfilmentResult::refused($reason, $order, true);
+                    }
+                }
+            }
+
+            $hasDiscount = bccomp((string) $order->discount_amount, '0.00', 2) > 0;
+            if ($order->status !== 'pending' && $hasDiscount) {
+                if (!$order->coupon_id && $source !== 'manual') {
+                    $reason = '原订单关联的优惠券已被移除，迟到付款无法自动核销，请人工核对网关流水后处理。';
+                    if ($receipt) {
+                        $this->recordReview($order, $receipt, PaymentReviewCode::CouponUnavailable, $reason);
+                    }
+                    return OrderFulfilmentResult::refused($reason, $order, true);
+                }
+                if ($order->coupon_id) {
+                    // Acquire Coupon row lock before Card rows to match OrderService::createOrder() and prevent AB-BA deadlocks.
+                    Coupon::whereKey($order->coupon_id)->lockForUpdate()->first();
+                }
             }
 
             $cards = $this->allocateCards($order);
@@ -269,18 +310,19 @@ class OrderFulfilmentService
             // expired one-cent checkout and a new checkout can both redeem a
             // single-use coupon. Conflicts retain the gateway reference and alert
             // the operator; manual confirmation remains the explicit repair path.
-            if ($order->status !== 'pending'
-                && $order->coupon_id
-                && bccomp((string) $order->discount_amount, '0.00', 2) > 0) {
+            if ($order->status !== 'pending' && $hasDiscount && $order->coupon_id) {
                 $claim = Coupon::where('id', $order->coupon_id);
                 if ($source !== 'manual') {
-                    $claim->where(fn ($q) => $q->where('max_uses', '<=', 0)
-                        ->orWhereColumn('used_count', '<', 'max_uses'));
+                    $claim->where('is_active', true)
+                        ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+                        ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>=', now()->subHours(self::EXPIRED_FULFILMENT_GRACE_HOURS)))
+                        ->where(fn ($q) => $q->where('max_uses', '<=', 0)
+                            ->orWhereColumn('used_count', '<', 'max_uses'));
                 }
                 if ($claim->increment('used_count') === 0 && $source !== 'manual') {
-                    $this->recordReview($order, $receipt, PaymentReviewCode::CouponUnavailable, '迟到付款的优惠券名额已被其他订单占用，请核对网关流水后人工处理。');
+                    $this->recordReview($order, $receipt, PaymentReviewCode::CouponUnavailable, '迟到付款的优惠券已停用、过期或名额已被占用，请核对网关流水后人工处理。');
                     return OrderFulfilmentResult::refused(
-                        '迟到付款的优惠券名额已被其他订单占用，请核对网关流水后人工处理。',
+                        '迟到付款的优惠券已停用、过期或名额已被占用，请核对网关流水后人工处理。',
                         $order,
                         true,
                     );

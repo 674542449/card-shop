@@ -62,6 +62,22 @@ final class OrderCardReplacementService
             if ($old->count() !== count($oldIds)) {
                 throw new CheckoutException('所选卡密已更换或不属于此订单，请刷新后重试。');
             }
+            if (bccomp((string) $refunded, '0.00', 2) > 0) {
+                $netPaid = bcsub((string) $locked->total_amount, (string) $refunded, 2);
+                $alreadyReplacedCurrentIds = \App\Models\OrderCardReplacementItem::query()
+                    ->whereIn('new_card_id', $current->modelKeys())
+                    ->pluck('new_card_id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all();
+                $coveredSlots = count(array_unique(array_merge($alreadyReplacedCurrentIds, $oldIds)));
+                if (bccomp(
+                    bcmul((string) $coveredSlots, (string) $locked->total_amount, 2),
+                    bcmul($netPaid, (string) $locked->quantity, 2),
+                    2
+                ) > 0) {
+                    throw new CheckoutException('订单已部分退款，剩余实付金额不足以覆盖所选换卡数量。');
+                }
+            }
             $new = $this->cards->lockCards($locked->product_id, count($oldIds))->sortBy('id')->values();
             $replacement = $locked->cardReplacements()->create([
                 'admin_id' => $admin->id, 'reason' => $reason, 'request_token' => $requestToken,

@@ -59,6 +59,12 @@ document.addEventListener('DOMContentLoaded', () => {
             const isOpen = mobileNav.classList.toggle('open');
             menuToggle.setAttribute('aria-expanded', String(isOpen));
         });
+        mobileNav.addEventListener('click', (e) => {
+            if (e.target.closest?.('button[command="show-modal"], a[href]')) {
+                mobileNav.classList.remove('open');
+                menuToggle.setAttribute('aria-expanded', 'false');
+            }
+        });
         document.addEventListener('click', (e) => {
             if (!mobileNav.contains(e.target) && !menuToggle.contains(e.target)) {
                 mobileNav.classList.remove('open');
@@ -285,6 +291,7 @@ document.addEventListener('DOMContentLoaded', () => {
         let paymentBusy = false;
         let paymentStopped = false;
         let paymentFailures = 0;
+        let pendingExpiryCheck = false;
 
         const paymentMessage = (msg) => { if (paymentStatus) paymentStatus.textContent = msg; };
         const paymentSchedule = () => {
@@ -308,7 +315,13 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         recheckPayment = (manual) => {
-            if (paymentBusy || (paymentStopped && !manual)) return;
+            if (paymentBusy) {
+                if (manual || Date.now() >= paymentDeadline) {
+                    pendingExpiryCheck = true;
+                }
+                return;
+            }
+            if (paymentStopped && !manual) return;
             if (paymentTimer) clearTimeout(paymentTimer);
             if (manual) { paymentStopped = false; paymentFailures = 0; }
             paymentBusy = true;
@@ -362,6 +375,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     clearTimeout(timeout);
                     paymentBusy = false;
                     if (paymentRetry) paymentRetry.disabled = false;
+                    if (pendingExpiryCheck) {
+                        pendingExpiryCheck = false;
+                        if (paymentTimer) clearTimeout(paymentTimer);
+                        paymentTimer = setTimeout(() => recheckPayment(true), 800);
+                        return;
+                    }
                     paymentSchedule();
                 });
         };
@@ -413,10 +432,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const btn = form.querySelector('button[type="submit"]');
             if (btn) {
-                if (!btn.dataset.guardLabel) btn.dataset.guardLabel = btn.textContent;
+                const labelSpan = btn.querySelector('svg') ? btn.querySelector('span') : null;
+                if (labelSpan) {
+                    if (!btn.dataset.guardLabel) btn.dataset.guardLabel = labelSpan.textContent;
+                    labelSpan.textContent = '处理中...';
+                } else {
+                    if (!btn.dataset.guardLabel) btn.dataset.guardLabel = btn.textContent;
+                    btn.textContent = '处理中...';
+                }
                 btn.disabled = true;
                 btn.classList.add('is-loading');
-                btn.textContent = '处理中...';
             }
         });
     });
@@ -491,7 +516,11 @@ document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('form[data-guard] button[type="submit"]').forEach((btn) => {
             btn.disabled = false;
             btn.classList.remove('is-loading');
-            if (btn.dataset.guardLabel) btn.textContent = btn.dataset.guardLabel;
+            if (btn.dataset.guardLabel) {
+                const labelSpan = btn.querySelector('svg') ? btn.querySelector('span') : null;
+                if (labelSpan) labelSpan.textContent = btn.dataset.guardLabel;
+                else btn.textContent = btn.dataset.guardLabel;
+            }
         });
         document.querySelectorAll('input[data-clear-on-restore]').forEach((input) => {
             input.value = '';
@@ -525,9 +554,10 @@ document.addEventListener('DOMContentLoaded', () => {
         toggle.textContent = unmask ? '隐藏' : '显示';
     });
 
-    // 9. Sticky topbar auto-hide fallback when CSS scroll-state queries aren't supported
+    // 9. Sticky topbar auto-hide (kept active unconditionally because CSSOM/CSS.supports
+    // cannot distinguish partial container-type:scroll-state support in Chrome 133-143 from scrollable directional queries)
     const topBar = document.querySelectorAll('.fb-topbar')[0];
-    if (topBar && (!window.CSS || !window.CSS.supports('container-type', 'scroll-state'))) {
+    if (topBar) {
         let lastScrollY = window.scrollY;
         window.addEventListener('scroll', () => {
             const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);

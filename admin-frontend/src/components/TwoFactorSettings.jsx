@@ -28,7 +28,13 @@ export default function TwoFactorSettings({ admin, onChange }) {
       form.resetFields();
       await onChange();
     } catch (err) {
-      message.error(err.response?.data?.message || '操作失败，请核对输入后重试');
+      const msg = err.response?.data?.message || '操作失败，请核对输入后重试';
+      if (setup && (err.response?.status === 409 || /过期|失效|已启用/.test(msg))) {
+        setSetup(null);
+        form.resetFields();
+        await onChange?.();
+      }
+      message.error(msg);
     } finally {
       setBusy(false);
     }

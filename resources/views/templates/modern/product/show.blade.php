@@ -9,8 +9,10 @@
 
 @php
     $min = max(1, (int) $product->min_quantity);
-    $max = min((int) $product->max_quantity, $stockCount);
+    $maxLimit = max($min, (int) $product->max_quantity);
     $buyable = $stockCount >= $min;
+    $max = $buyable ? min($maxLimit, $stockCount) : $min;
+    $qtyDefault = max($min, min($max, (int) old('quantity', $min)));
     $lowThreshold = array_key_exists('low_stock_threshold', $product->getAttributes())
         ? $product->low_stock_threshold
         : 5;
@@ -72,7 +74,8 @@
                 <tbody>
                     <tr data-min-qty="{{ $min }}"><td>{{ $min }} 件起</td><td>¥{{ number_format($product->price, 2) }}</td></tr>
                     @foreach($product->wholesalePrices as $wp)
-                    <tr data-min-qty="{{ $wp->min_quantity }}"><td>{{ $wp->min_quantity }} 件起</td><td>¥{{ number_format($wp->price, 2) }}</td></tr>
+                    @php $tierUnavailable = !$buyable || (int) $wp->min_quantity > $max; @endphp
+                    <tr data-min-qty="{{ $wp->min_quantity }}" @if($tierUnavailable) data-tier-disabled="1" class="is-unavailable" @endif><td>{{ $wp->min_quantity }} 件起</td><td>¥{{ number_format($wp->price, 2) }}</td></tr>
                     @endforeach
                 </tbody>
             </table>
@@ -120,7 +123,7 @@
                     <label class="m-label" for="quantity">购买数量</label>
                     <div class="m-product-quantity">
                         <button type="button" data-qty-step="-1" aria-label="减少数量">−</button>
-                        <input type="number" name="quantity" id="quantity" value="{{ old('quantity', $min) }}" min="{{ $min }}" max="{{ $max }}" required step="1" aria-describedby="m-product-quantity-hint" @error('quantity') aria-invalid="true" @enderror>
+                        <input type="number" name="quantity" id="quantity" value="{{ $qtyDefault }}" min="{{ $min }}" max="{{ $max }}" required step="1" aria-describedby="m-product-quantity-hint" @error('quantity') aria-invalid="true" @enderror>
                         <button type="button" data-qty-step="1" aria-label="增加数量">+</button>
                     </div>
                     @error('quantity')<p class="m-field-error" id="m-product-quantity-hint" role="alert">{{ $message }}</p>@else<p class="m-hint" id="m-product-quantity-hint">{{ $min }} 件起购 · 单次最多 {{ $max }} 件</p>@enderror
@@ -146,10 +149,10 @@
                     <div class="m-coupon-body">
                         <label class="m-sr-only" for="coupon_code">优惠码（选填）</label>
                         <div class="m-coupon-row">
-                            <input type="text" name="coupon_code" id="coupon_code" maxlength="50" class="m-input" value="{{ old('coupon_code') }}" placeholder="输入优惠码" autocorrect="off" autocapitalize="none" spellcheck="false" aria-describedby="m-product-coupon-hint" @error('coupon_code') aria-invalid="true" @enderror>
+                            <input type="text" name="coupon_code" id="coupon_code" maxlength="50" class="m-input" value="{{ old('coupon_code') }}" placeholder="输入优惠码" autocorrect="off" autocapitalize="none" spellcheck="false" aria-describedby="{{ $errors->has('coupon_code') ? 'm-product-coupon-error m-product-coupon-hint' : 'm-product-coupon-hint' }}" @error('coupon_code') aria-invalid="true" @enderror>
                             <button type="button" class="m-button m-button-secondary m-button-sm" data-checkout-quote>试算优惠</button>
                         </div>
-                        @error('coupon_code')<p class="m-field-error" id="m-product-coupon-hint" role="alert">{{ $message }}</p>@enderror
+                        @error('coupon_code')<p class="m-field-error" id="m-product-coupon-error" role="alert">{{ $message }}</p>@enderror
                         <p class="m-hint" id="m-product-coupon-hint" data-quote-status role="status" aria-live="polite">可试算优惠，不占用库存或优惠次数。</p>
                     </div>
                 </details>
@@ -176,7 +179,7 @@
 
                 <div class="m-product-summary" aria-live="polite" aria-atomic="true">
                     <div><span>当前单价</span><strong id="unit-price">¥{{ number_format($product->price, 2) }}</strong></div>
-                    <div class="m-product-summary-total"><span data-checkout-total-label>商品小计</span><strong id="total-price">¥{{ number_format($product->price * $min, 2) }}</strong></div>
+                    <div class="m-product-summary-total"><span data-checkout-total-label>商品小计</span><strong id="total-price">¥{{ number_format($product->price * $qtyDefault, 2) }}</strong></div>
                 </div>
                 <button type="submit" class="m-button m-button-primary m-button-wide m-product-submit"><span>立即购买</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             </form>
@@ -187,7 +190,7 @@
 
 @if($buyable)
 <div class="m-product-mobile-bar">
-    <div><span class="m-hint">商品单价</span><strong>¥{{ number_format($product->price, 2) }}<small>/ 件</small></strong></div>
+    <div><span class="m-hint">商品单价</span><strong id="ws-mobile-unit-price">¥{{ number_format($product->price, 2) }} <small>/ 件</small></strong></div>
     <a href="#m-product-buy" class="m-button m-button-primary m-button-sm">填写购买信息 <span aria-hidden="true">↗</span></a>
 </div>
 @endif

@@ -97,6 +97,23 @@ class SettingController extends Controller
             }
         }
         $rules['mail_port'] = ['nullable', 'integer', 'min:1', 'max:65535'];
+        $rules['mail_from_address'] = ['nullable', 'string', 'max:254', 'email:rfc'];
+        $rules['mail_host'] = ['nullable', 'string', 'max:255', function (string $attribute, mixed $value, \Closure $fail) {
+            $trimmed = trim((string) $value);
+            if ($trimmed === '') {
+                return;
+            }
+            $bareIpv6 = trim($trimmed, '[]');
+            $isIpv6 = filter_var($bareIpv6, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false;
+            if (preg_match('/[\s\/\\\\@?#\x00-\x1F\x7F]/', $trimmed) || (!$isIpv6 && str_contains($trimmed, ':'))) {
+                $fail('SMTP 主机名格式无效，请填写纯域名或 IP（不要包含协议前缀或端口号）。');
+                return;
+            }
+            $probeUrl = 'https://' . ($isIpv6 ? '[' . $bareIpv6 . ']' : $trimmed);
+            if (SafeUrl::outboundGateway($probeUrl) === null) {
+                $fail('SMTP 主机必须是有效的公网地址，不允许使用云元数据或受限内网地址。');
+            }
+        }];
         $rules['site_url'] = ['nullable', 'string', 'max:255', function (string $attribute, mixed $value, \Closure $fail) {
             if (SafeUrl::http($value) === null) {
                 $fail('地址必须是有效的 HTTP 或 HTTPS URL，不能包含登录凭据。');
@@ -322,7 +339,8 @@ class SettingController extends Controller
         settings_forget();
 
         // Automatically release existing honeypot bans matching newly whitelisted IPs/CIDRs
-        // (never touches manual bans), and drop their Redis blacklist cache immediately.
+        // (never touches manual bans), and drop active IP blacklist caches immediately so
+        // both newly added and removed whitelist entries take effect without a 5-minute delay.
         if ($request->has('honeypot_whitelist')) {
             $rawWhitelist = (string) ($request->input('honeypot_whitelist') ?? '');
             if (\App\Support\IpAddress::parseWhitelistEntries($rawWhitelist) !== []) {
@@ -334,6 +352,15 @@ class SettingController extends Controller
                             $ban->delete();
                         }
                     });
+            }
+            try {
+                $cache = \Illuminate\Support\Facades\Cache::store('redis');
+                foreach (\App\Models\Blacklist::active()->where('type', 'ip')->pluck('value') as $ipValue) {
+                    $normalizedIp = \App\Support\IpAddress::normalize((string) $ipValue);
+                    $cache->forget('blacklist:ip:' . md5($normalizedIp));
+                }
+            } catch (\Throwable) {
+                // Best-effort cache invalidation.
             }
         }
 

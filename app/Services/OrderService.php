@@ -59,7 +59,7 @@ class OrderService
             if ($tokenId !== null) {
                 $token = ApiToken::whereKey($tokenId)->where('is_active', true)->lockForUpdate()->first();
                 if (!$token || $token->expires_at?->isPast() || ($token->scopes !== null && !in_array('orders:create', $token->scopes, true))
-                    || ($token->allowed_ips && !\Symfony\Component\HttpFoundation\IpUtils::checkIp($ip, $token->allowed_ips))) {
+                    || ($token->allowed_ips && !collect($token->allowed_ips)->contains(fn (string $entry) => \App\Support\IpAddress::matchesEntry($ip, $entry)))) {
                     throw new CheckoutException('API 令牌已失效');
                 }
                 $held = Order::where('api_token_id', $token->id)->where('status', 'pending')
@@ -169,6 +169,14 @@ class OrderService
         return DB::transaction(function () use ($order) {
             $fresh = Order::whereKey($order->id)->lockForUpdate()->first();
             if (!$fresh || !$fresh->isPending() || !$fresh->expires_at->isPast()) return false;
+            if ($fresh->payment_no || $fresh->paymentReceipts()->exists()) return false;
+            if (\App\Models\PaymentAttempt::where('order_id', $fresh->id)
+                ->where('status', 'processing')
+                ->whereNotNull('lease_expires_at')
+                ->where('lease_expires_at', '>', now())
+                ->exists()) {
+                return false;
+            }
             $fresh->update(['status' => 'expired']);
             $this->cardService->releaseCards($fresh->cards()->where('status', 'locked')->get());
             if ($fresh->coupon_id && bccomp($fresh->discount_amount, '0', 2) > 0) Coupon::release($fresh->coupon_id);

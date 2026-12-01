@@ -163,14 +163,14 @@
                 <div class="ws-guide-grid">
                     @foreach($latestArticles->take(4) as $article)
                     @php
-                        $guideExcerpt = trim((string) preg_replace('/\s+/u', ' ', strip_tags((string) preg_replace('/\[\[product:\d+\]\]/', '', (string) ($article->summary ?: $article->content)))));
+                        $guideExcerpt = \App\Support\Seo::excerpt($article->summary ?: $article->content, 64);
                     @endphp
                     <a href="/articles/{{ $article->slug }}" class="ws-guide-card">
                         <div>
                             <time datetime="{{ $article->created_at?->toDateString() }}">{{ $article->created_at?->format('Y-m-d') }}</time>
                             <h3>{{ $article->title }}</h3>
                         </div>
-                        <p>{{ \Illuminate\Support\Str::limit($guideExcerpt ?: '点击查看完整说明文档。', 64) }}</p>
+                        <p>{{ $guideExcerpt ?: '点击查看完整说明文档。' }}</p>
                     </a>
                     @endforeach
                 </div>

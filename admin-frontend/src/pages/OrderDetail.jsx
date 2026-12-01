@@ -192,6 +192,10 @@ function OrderDetailPage({ id }) {
   const notifications = order.notifications || [];
   const refunds = order.refunds || [];
   const replacements = order.card_replacements || [];
+  const extraReceipts = receipts.filter((r) => r.trade_no !== order.payment_no);
+  const primaryAvailable = Number(order.refund_balance?.available || 0);
+  const firstRefundableReceipt = extraReceipts.find((r) => Number(r.refund_balance?.available || 0) > 0);
+  const hasAnyRefundable = primaryAvailable > 0 || Boolean(firstRefundableReceipt);
 
   const detailTabs = [
     {
@@ -327,7 +331,7 @@ function OrderDetailPage({ id }) {
               <Table
                 rowKey="id"
                 size="small"
-                pagination={{ pageSize: 10 }}
+                pagination={{ defaultPageSize: 10, hideOnSinglePage: true }}
                 dataSource={replacements}
                 scroll={{ x: 600 }}
                 columns={[
@@ -436,12 +440,26 @@ function OrderDetailPage({ id }) {
             </Button>
           )}
           <Button
-            disabled={!refundWrite || !order.refund_enabled}
-            title={!order.refund_enabled ? '系统设置中尚未开启退款申请功能；既有退款可在退款管理中继续处理' : undefined}
+            disabled={!refundWrite || !order.refund_enabled || !hasAnyRefundable}
+            title={
+              !order.refund_enabled
+                ? '系统设置中尚未开启退款申请功能；既有退款可在退款管理中继续处理'
+                : !hasAnyRefundable
+                ? '当前订单及额外收款回执均无可退余额'
+                : undefined
+            }
             onClick={() => {
-              setRefundAmount(order.refund_balance?.available || '0.00');
+              if (primaryAvailable > 0) {
+                setRefundReceipt('primary');
+                setRefundAmount(order.refund_balance?.available || '0.00');
+              } else if (firstRefundableReceipt) {
+                setRefundReceipt(firstRefundableReceipt.id);
+                setRefundAmount(firstRefundableReceipt.refund_balance?.available || '0.00');
+              } else {
+                setRefundReceipt('primary');
+                setRefundAmount('0.00');
+              }
               setRefundReason('');
-              setRefundReceipt('primary');
               setRefundOpen(true);
             }}
           >
@@ -531,11 +549,19 @@ function OrderDetailPage({ id }) {
         onCancel={() => !refundSubmitting && setRefundOpen(false)}
         onOk={async () => {
           if (refundSubmitting) return;
+          if (!refundAmount || Number(refundAmount) <= 0) {
+            message.warning('请输入大于 0 的有效退款金额');
+            return;
+          }
+          if (!refundReason.trim()) {
+            message.warning('请填写经核实的退款原因');
+            return;
+          }
           setRefundSubmitting(true);
           try {
             await api.post(`/orders/${id}/refunds`, {
               amount: refundAmount,
-              reason: refundReason,
+              reason: refundReason.trim(),
               payment_receipt_id: refundReceipt === 'primary' ? null : refundReceipt,
             });
             message.success('退款申请已登记，请前往退款管理执行审核');
@@ -602,9 +628,13 @@ function OrderDetailPage({ id }) {
         onCancel={() => !resolveSubmitting && setResolveReceipt(null)}
         onOk={async () => {
           if (resolveSubmitting || !resolveReceipt) return;
+          if (!resolveNote.trim()) {
+            message.warning('请填写付款核对处理说明');
+            return;
+          }
           setResolveSubmitting(true);
           try {
-            await api.post(`/orders/${id}/receipts/${resolveReceipt.id}/resolve`, { note: resolveNote });
+            await api.post(`/orders/${id}/receipts/${resolveReceipt.id}/resolve`, { note: resolveNote.trim() });
             message.success('核对结果已保存');
             setResolveReceipt(null);
             fetchOrder();

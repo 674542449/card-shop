@@ -14,7 +14,7 @@ class ProductController extends Controller
 {
     public function category(Request $request, string $slug)
     {
-        $request->validate(['q' => 'nullable|string|max:200', 'page' => 'nullable|integer|min:1']);
+        $request->validate(['q' => 'nullable|string|max:200', 'page' => 'nullable|integer|min:1|max:1000000']);
         $category = Category::active()->where('slug', $slug)->firstOrFail();
 
         $products = Product::active()

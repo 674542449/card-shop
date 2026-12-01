@@ -64,8 +64,8 @@ class NotificationService
             'mail.mailers.smtp.username' => (string) setting('mail_username', ''),
             'mail.mailers.smtp.password' => (string) setting('mail_password', ''),
             'mail.mailers.smtp.timeout' => 15,
-            'mail.from.address' => (string) setting('mail_from_address', ''),
-            'mail.from.name' => (string) setting('mail_from_name', setting('site_name', 'CardShop')),
+            'mail.from.address' => trim((string) setting('mail_from_address', '')) ?: (string) ($this->baseMailConfig['from']['address'] ?? ''),
+            'mail.from.name' => trim((string) setting('mail_from_name', '')) ?: (string) setting('site_name', 'CardShop'),
         ]);
 
         // The manager caches a resolved mailer per name, built from the config as it

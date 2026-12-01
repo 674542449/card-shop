@@ -85,7 +85,7 @@ class Blacklist extends Model
             $outer->where(function ($q) use ($ip, $honeypotWhitelisted) {
                 $q->where('type', 'ip')->where('value', $ip);
                 if ($honeypotWhitelisted) {
-                    $q->where('source', '!=', 'honeypot');
+                    $q->where(fn ($sq) => $sq->whereNull('source')->orWhere('source', '!=', 'honeypot'));
                 }
             });
 

@@ -105,16 +105,17 @@ class OperationsController extends Controller
     {
         $data = $request->validate(['type' => 'required|in:notifications,seo,reconciliation',
             'through_id' => 'nullable|required_unless:type,reconciliation|integer|min:1',
-            'observed_at' => 'nullable|required_unless:type,reconciliation|date',
+            'observed_at' => 'nullable|required_unless:type,reconciliation|date|after_or_equal:1970-01-01|before_or_equal:9999-12-31 23:59:59',
             'failure_version' => 'nullable|required_if:type,reconciliation|integer|min:0']);
         $area = ['notifications' => 'notifications', 'seo' => 'content', 'reconciliation' => 'maintenance'][$data['type']];
         abort_unless($request->attributes->get('admin')->allows($area, 'write'), 403);
         if ($data['type'] === 'reconciliation') {
             $service->acknowledgeReconciliation((int) $data['failure_version']);
         } else {
+            $observedAt = AdminListQuery::normalizeDateTime($data['observed_at']);
             $model = $data['type'] === 'notifications' ? NotificationDelivery::class : SeoDelivery::class;
             $model::where('status', 'failed')->whereNull('health_acknowledged_at')
-                ->where('id', '<=', $data['through_id'])->where('updated_at', '<=', $data['observed_at'])
+                ->where('id', '<=', $data['through_id'])->where('updated_at', '<=', $observedAt)
                 ->update(['health_acknowledged_at' => now()]);
         }
         OperationLog::log('确认运行告警', 'service', null, $data['type'].'：保留失败记录，后续新失败继续告警');

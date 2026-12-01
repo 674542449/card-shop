@@ -80,7 +80,7 @@ class CheckBlacklist
 
         // Whitelisted IPs/CIDRs are exempt from automatic honeypot bans while keeping manual bans intact.
         if (\App\Support\IpAddress::matchesWhitelist($value, (string) setting('honeypot_whitelist', ''))) {
-            $query->where('source', '!=', 'honeypot');
+            $query->where(fn ($sq) => $sq->whereNull('source')->orWhere('source', '!=', 'honeypot'));
         }
 
         return $query->where('value', $value)->exists();

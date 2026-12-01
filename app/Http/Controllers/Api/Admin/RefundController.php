@@ -18,7 +18,7 @@ class RefundController extends Controller
     public function index(Request $request)
     {
         $pageSize = AdminListQuery::pageSize($request, 20, ['status' => 'nullable|in:requested,approved,completed,rejected']);
-        $q = OrderRefund::with('order:id,order_no,product_name,email');
+        $q = OrderRefund::with(['order' => fn ($oq) => $oq->select(['id', 'order_no', 'product_name', 'email'])->withCount('cardReplacements')]);
         if ($request->filled('status')) {
             $q->where('status', $request->status);
         }
@@ -29,7 +29,11 @@ class RefundController extends Controller
     public function store(Request $request, Order $order, RefundService $service)
     {
         AdminPolicy::authorize($request->attributes->get('admin'), 'orders.refund');
-        $data = $request->validate(['amount' => 'required|numeric|gt:0|decimal:0,2|max:9999999999999999', 'reason' => 'required|string|max:2000', 'payment_receipt_id' => 'nullable|integer']);
+        $data = $request->validate([
+            'amount' => 'required|numeric|gt:0|decimal:0,2|max:9999999999999999',
+            'reason' => 'required|string|max:2000',
+            'payment_receipt_id' => 'nullable|integer|min:1|max:' . PHP_INT_MAX,
+        ]);
         try {
             $refund = $service->request($order, (string) $data['amount'], $data['reason'], $data['payment_receipt_id'] ?? null);
         } catch (CheckoutException $e) {

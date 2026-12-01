@@ -984,7 +984,7 @@ export default function Operations() {
                   loading={cloudLoading}
                   dataSource={cloudBackups}
                   locale={{ emptyText: '该存储桶前缀下暂无 CardShop 完整备份归档' }}
-                  pagination={{ pageSize: 10, hideOnSinglePage: true }}
+                  pagination={{ defaultPageSize: 10, hideOnSinglePage: true }}
                   scroll={{ x: 'max-content' }}
                   columns={[
                     { title: '归档文件名', dataIndex: 'name', render: (v) => <span className="admin-mono">{v}</span> },

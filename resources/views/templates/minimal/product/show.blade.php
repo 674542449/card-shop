@@ -7,8 +7,10 @@
 @section('og_type', 'product')
 @php
     $min = max(1, (int) $product->min_quantity);
-    $max = min((int) $product->max_quantity, $stockCount);
+    $maxLimit = max($min, (int) $product->max_quantity);
     $buyable = $stockCount >= $min;
+    $max = $buyable ? min($maxLimit, $stockCount) : $min;
+    $qtyDefault = max($min, min($max, (int) old('quantity', $min)));
     $payMethods = \App\Support\PaymentMethods::availableForCheckout();
     $selectedPay = old('payment_method', array_key_first($payMethods));
     $safeProductImg = \App\Support\SafeUrl::asset($product->image);
@@ -53,7 +55,8 @@
                 <tbody>
                     <tr data-min-qty="{{ $min }}"><td>{{ $min }} 件起</td><td>¥{{ number_format($product->price, 2) }}</td></tr>
                     @foreach($product->wholesalePrices as $wp)
-                    <tr data-min-qty="{{ $wp->min_quantity }}"><td>{{ $wp->min_quantity }} 件起</td><td>¥{{ number_format($wp->price, 2) }}</td></tr>
+                    @php $tierUnavailable = !$buyable || (int) $wp->min_quantity > $max; @endphp
+                    <tr data-min-qty="{{ $wp->min_quantity }}" @if($tierUnavailable) data-tier-disabled="1" class="is-unavailable" @endif><td>{{ $wp->min_quantity }} 件起</td><td>¥{{ number_format($wp->price, 2) }}</td></tr>
                     @endforeach
                 </tbody>
             </table>
@@ -99,7 +102,7 @@
                     <label for="quantity">购买数量</label>
                     <div class="n-quantity">
                         <button type="button" data-qty-step="-1" aria-label="减少数量">−</button>
-                        <input type="number" id="quantity" name="quantity" value="{{ old('quantity', $min) }}" min="{{ $min }}" max="{{ $max }}" step="1" required aria-describedby="n-quantity-hint" @error('quantity') aria-invalid="true" @enderror>
+                        <input type="number" id="quantity" name="quantity" value="{{ $qtyDefault }}" min="{{ $min }}" max="{{ $max }}" step="1" required aria-describedby="n-quantity-hint" @error('quantity') aria-invalid="true" @enderror>
                         <button type="button" data-qty-step="1" aria-label="增加数量">+</button>
                     </div>
                     @error('quantity')<p class="n-field-error" role="alert">{{ $message }}</p>@enderror
@@ -158,7 +161,7 @@
 
                 <div class="n-checkout-total" aria-live="polite" aria-atomic="true">
                     <div><span>当前单价</span><strong id="unit-price">¥{{ number_format($product->price, 2) }}</strong></div>
-                    <div><span data-checkout-total-label>商品小计</span><strong id="total-price">¥{{ number_format($product->price * $min, 2) }}</strong></div>
+                    <div><span data-checkout-total-label>商品小计</span><strong id="total-price">¥{{ number_format($product->price * $qtyDefault, 2) }}</strong></div>
                 </div>
                 <button type="submit" class="n-button n-button-primary n-button-wide">创建订单，继续付款 <span aria-hidden="true">→</span></button>
             </form>
@@ -169,7 +172,7 @@
 
 @if($buyable)
 <div class="n-mobile-purchase">
-    <div><span>商品单价</span><strong>¥{{ number_format($product->price, 2) }}</strong></div>
+    <div><span>商品单价</span><strong id="ws-mobile-unit-price">¥{{ number_format($product->price, 2) }} <small>/ 件</small></strong></div>
     <a href="#n-checkout" class="n-button n-button-primary n-button-sm">填写购买信息 →</a>
 </div>
 @endif

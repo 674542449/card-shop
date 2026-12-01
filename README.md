@@ -179,7 +179,7 @@ CardShop 是面向个人店铺的自托管发卡商城，覆盖商品展示、�
 | PHP / Laravel | PHP ^8.5；Docker 使用 8.5（Debian 13 Trixie）；Laravel 13.43.0 |
 | PostgreSQL / Redis | 17 / 7 |
 | React / Ant Design | 18.3.1 / 5.29.3 |
-| React Router / Vite | 7.18.4 / 7.3.6 |
+| React Router / Vite | 7.18.7 / 7.3.8 |
 | CommonMark / HTMLPurifier | 2.10.7 / 4.19.1 |
 | DOMPurify / jsdom | 3.4.18 / 30.1.1，后者为开发依赖 |
 | source-map-js | 构建/测试依赖固定 1.2.2，已避开已知拒绝服务公告 |

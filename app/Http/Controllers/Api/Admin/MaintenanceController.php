@@ -135,11 +135,15 @@ class MaintenanceController extends Controller
         $this->authorizeBackup('backups.write');
         try {
             $manifest = $service->validate($this->file($name, $service));
-        } catch (\Throwable) {
-            return response()->json(['message' => '备份校验失败。'], 422);
+            $service->verifyKeyringCompatibility($manifest);
+        } catch (\Throwable $e) {
+            $safeMessage = ($e instanceof \RuntimeException && str_contains($e->getMessage(), '独立密钥'))
+                ? $e->getMessage()
+                : '备份校验失败。';
+            return response()->json(['message' => $safeMessage], 422);
         }
 
-        return response()->json(['message' => '备份清单和全部文件校验通过。', 'created_at' => $manifest['created_at'], 'files' => count($manifest['files'])]);
+        return response()->json(['message' => '备份清单、文件哈希与独立密钥兼容性全部校验通过。', 'created_at' => $manifest['created_at'], 'files' => count($manifest['files'])]);
     }
 
     public function restoreStatus(RestoreQueue $restoreQueue, CloudBackupStorageService $cloud)

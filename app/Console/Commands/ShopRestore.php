@@ -21,6 +21,7 @@ class ShopRestore extends Command
                 return self::FAILURE;
             }
             $manifest = $service->validate($file);
+            $service->verifyKeyringCompatibility($manifest);
             if ($this->option('verify-only')) {
                 $this->line(json_encode($manifest, JSON_UNESCAPED_UNICODE));
 

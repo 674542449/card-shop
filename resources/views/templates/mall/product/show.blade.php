@@ -12,6 +12,7 @@
     $maxLimit = max($min, (int) $product->max_quantity);
     $buyable = $stockCount >= $min;
     $max = $buyable ? min($maxLimit, $stockCount) : $min;
+    $qtyDefault = max($min, min($max, (int) old('quantity', $min)));
     $lowThreshold = array_key_exists('low_stock_threshold', $product->getAttributes())
         ? $product->low_stock_threshold
         : 5;
@@ -104,7 +105,8 @@
                     <tbody>
                         <tr data-min-qty="{{ $min }}"><td>{{ $min }} 件起</td><td>¥{{ number_format($product->price, 2) }}</td></tr>
                         @foreach($product->wholesalePrices as $wp)
-                        <tr data-min-qty="{{ $wp->min_quantity }}"><td>{{ $wp->min_quantity }} 件起</td><td>¥{{ number_format($wp->price, 2) }}</td></tr>
+                        @php $tierUnavailable = !$buyable || (int) $wp->min_quantity > $max; @endphp
+                        <tr data-min-qty="{{ $wp->min_quantity }}" @if($tierUnavailable) data-tier-disabled="1" class="is-unavailable" @endif><td>{{ $wp->min_quantity }} 件起</td><td>¥{{ number_format($wp->price, 2) }}</td></tr>
                         @endforeach
                     </tbody>
                 </table>
@@ -161,7 +163,7 @@
                             <label class="ml-label" for="quantity">购买数量</label>
                             <div class="ml-qty">
                                 <button type="button" data-qty-step="-1" aria-label="减少数量">−</button>
-                                <input type="number" name="quantity" id="quantity" value="{{ old('quantity', $min) }}" min="{{ $min }}" max="{{ $max }}" step="1" inputmode="numeric" required aria-describedby="ml-qty-hint" @error('quantity') aria-invalid="true" @enderror>
+                                <input type="number" name="quantity" id="quantity" value="{{ $qtyDefault }}" min="{{ $min }}" max="{{ $max }}" step="1" inputmode="numeric" required aria-describedby="ml-qty-hint" @error('quantity') aria-invalid="true" @enderror>
                                 <button type="button" data-qty-step="1" aria-label="增加数量">+</button>
                             </div>
                         </div>
@@ -234,7 +236,7 @@
                             <span class="ml-total-caption" data-checkout-total-label data-default-label="预计应付">预计应付</span>
                             <span class="ml-total-unit">单价 <strong id="unit-price">¥{{ number_format($product->price, 2) }}</strong></span>
                         </div>
-                        <strong class="ml-total-amount" id="total-price">¥{{ number_format($product->price * $min, 2) }}</strong>
+                        <strong class="ml-total-amount" id="total-price">¥{{ number_format($product->price * $qtyDefault, 2) }}</strong>
                     </div>
 
                     <button type="submit" class="ml-btn ml-btn-primary ml-btn-wide ml-btn-lg">立即下单支付 →</button>
@@ -246,7 +248,7 @@
 
     @if($buyable)
     <div class="ml-mobile-buybar">
-        <div><span>单价</span><strong>¥{{ number_format($product->price, 2) }}</strong></div>
+        <div><span>单价</span><strong id="ws-mobile-unit-price">¥{{ number_format($product->price, 2) }} <small>/ 件</small></strong></div>
         <a href="#ml-checkout" class="ml-btn ml-btn-primary ml-btn-sm">立即下单支付 →</a>
     </div>
     @endif

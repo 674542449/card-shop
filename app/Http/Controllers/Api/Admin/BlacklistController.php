@@ -56,11 +56,14 @@ class BlacklistController extends Controller
             'type' => 'required|in:ip,email',
             'value' => ['required', 'string', 'max:200', $request->input('type') === 'ip' ? 'ip' : 'email:rfc'],
             'reason' => 'nullable|string|max:500',
-            'expires_at' => 'nullable|date',
+            'expires_at' => 'nullable|date|after_or_equal:1970-01-01|before_or_equal:9999-12-31 23:59:59',
         ], [
             'value.ip' => '请输入有效的 IPv4 或 IPv6 地址。',
             'value.email' => '请输入有效的邮箱地址。',
         ]);
+        if (array_key_exists('expires_at', $data)) {
+            $data['expires_at'] = AdminListQuery::normalizeDateTime($data['expires_at']);
+        }
         $data['value'] = $data['type'] === 'email' ? mb_strtolower($data['value']) : \App\Support\IpAddress::normalize($data['value']);
         $duplicate = Blacklist::where('type', $data['type'])
             ->whereRaw('lower(value) = ?', [mb_strtolower($data['value'])]);

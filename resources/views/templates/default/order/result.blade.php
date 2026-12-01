@@ -43,8 +43,13 @@
         @else
         <div class="ws-empty">
             @themeInclude('partials.image-placeholder', ['class' => 'empty-state-glyph'])
-            <h3>未查询到符合条件的订单</h3>
-            <p>请核对输入的下单邮箱、查询密码及订单编号是否准确。</p>
+            @if(!empty($hasMore))
+            <h3>当前批次暂无匹配订单</h3>
+            <p>该时间段未检索到匹配的订单，请点击上方「继续查找更早记录」继续向后检索。</p>
+            @else
+            <h3>未查询到更多符合条件的订单</h3>
+            <p>已检索完当前范围内的历史记录；如需精确查找，请返回填写订单编号重新查询。</p>
+            @endif
             <a href="/order/query" class="ws-btn ws-btn-primary ws-btn-sm">返回重新查询</a>
         </div>
         @endif

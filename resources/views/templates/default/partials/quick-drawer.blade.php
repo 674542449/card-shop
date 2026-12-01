@@ -1,7 +1,13 @@
 @php
     $drawerPayMethods = \App\Support\PaymentMethods::availableForCheckout();
 @endphp
-<div class="ws-drawer" id="ws-quick-drawer" hidden>
+<div class="ws-drawer" id="ws-quick-drawer"
+     data-has-errors="{{ $errors->any() ? '1' : '0' }}"
+     data-old-product="{{ old('product_id') }}"
+     data-old-qty="{{ old('quantity') }}"
+     data-old-coupon="{{ old('coupon_code') }}"
+     data-old-payment="{{ old('payment_method') }}"
+     hidden>
     <div class="ws-drawer-backdrop" data-ws-drawer-close></div>
     <aside class="ws-drawer-panel" role="dialog" aria-modal="true" aria-labelledby="qd-drawer-heading">
         <div class="ws-drawer-grabber" aria-hidden="true"></div>

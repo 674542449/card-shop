@@ -342,7 +342,7 @@ class OrderController extends Controller
             'cursor' => $result['cursor'] ?? 0, 'expires' => now()->timestamp + 600,
             'authenticated_order_id' => $matched->first()?->id ?? $authenticatedOrderId,
         ]);
-        if ($matched->isEmpty() && !$result['has_more']) {
+        if ($matched->isEmpty() && !$result['has_more'] && $authenticatedOrderId === null) {
             return redirect('/order/query')->withInput(['email' => $email, 'order_no' => $orderNo])->withErrors(['error' => '邮箱或查询密码错误；历史记录较多时请填写订单号精确查询。']);
         }
         $this->grantAccess($matched);

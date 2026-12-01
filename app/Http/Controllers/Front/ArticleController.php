@@ -14,7 +14,7 @@ class ArticleController extends Controller
 {
     public function index(Request $request)
     {
-        $request->validate(['page' => 'nullable|integer|min:1']);
+        $request->validate(['page' => 'nullable|integer|min:1|max:1000000']);
 
         $categories = ArticleCategory::ordered()
             ->withCount(['articles' => fn ($q) => $q->published()])
@@ -50,7 +50,7 @@ class ArticleController extends Controller
 
     public function category(Request $request, string $slug)
     {
-        $request->validate(['page' => 'nullable|integer|min:1']);
+        $request->validate(['page' => 'nullable|integer|min:1|max:1000000']);
 
         $currentCategory = ArticleCategory::where('slug', $slug)->firstOrFail();
 
@@ -97,7 +97,7 @@ class ArticleController extends Controller
             ->with('articleCategory')
             ->firstOrFail();
 
-        $article->increment('views');
+        Article::withoutTimestamps(fn () => $article->increment('views'));
 
         $contentHtml = ContentRenderer::toHtml($article->content, true);
 

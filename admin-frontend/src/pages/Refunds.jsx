@@ -5,7 +5,7 @@ import api from '../services/api';
 import { useOutletContext, useSearchParams } from 'react-router-dom';
 import Link from '../components/PermissionLink';
 import { allows } from '../permissions';
-import { REFUND_STATUS_MAP } from '../utils/orderMeta';
+import { REFUND_STATUS_MAP, isRequestCanceled } from '../utils/orderMeta';
 
 const STATUS_ENUM = Object.fromEntries(
   Object.entries(REFUND_STATUS_MAP).map(([key, val]) => [key, { text: val.text }])
@@ -40,17 +40,27 @@ export default function Refunds() {
           });
           return { data: r.data.data, total: r.data.total, success: true };
         }}
+        onRequestError={(err) => {
+          if (!isRequestCanceled(err)) message.error('加载退款工单列表失败，请刷新重试');
+        }}
         columns={[
           { title: '工单 ID', dataIndex: 'id', search: false, width: 80 },
           {
             title: '关联订单',
-            width: 215,
+            width: 245,
             search: false,
             render: (_, r) =>
               r.order ? (
-                <Link className="admin-order-number" to={`/orders/${r.order.id}`}>
-                  {r.order.order_no}
-                </Link>
+                <span>
+                  <Link className="admin-order-number" to={`/orders/${r.order.id}`}>
+                    {r.order.order_no}
+                  </Link>
+                  {Number(r.order.card_replacements_count || 0) > 0 && (
+                    <Tag color="warning" style={{ marginInlineStart: 6 }}>
+                      已换卡
+                    </Tag>
+                  )}
+                </span>
               ) : (
                 '-'
               ),

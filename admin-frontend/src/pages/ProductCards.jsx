@@ -28,8 +28,10 @@ function ProductCardsPage({ productId }) {
   const canWrite = useWritePermission('cards');
   const navigate = useNavigate();
   const actionRef = useRef();
+  const listRequestRef = useRef(null);
   const requests = useRef(new Set());
   useEffect(() => () => {
+    listRequestRef.current?.abort();
     for (const controller of requests.current) controller.abort();
     requests.current.clear();
   }, []);
@@ -310,14 +312,18 @@ function ProductCardsPage({ productId }) {
           }
         }
 
-        if (record.status === 'unsold') {
+        if ((record.status === 'unsold' || record.status === 'disabled') && record.order_id == null && !record.replaced_at) {
           actions.push(
             <Popconfirm
               key="delete"
-              title="确认删除此条未售卡密？"
+              title={record.status === 'disabled' ? '确认删除此条停用卡密？' : '确认删除此条未售卡密？'}
               onConfirm={async () => {
                 try {
-                  await deleteCard(record.id);
+                  if (record.status === 'disabled') {
+                    await bulkCardAction({ action: 'delete_disabled', scope: 'cards', card_ids: [record.id] });
+                  } else {
+                    await deleteCard(record.id);
+                  }
                   message.success('卡密已删除');
                   clearSelection();
                   actionRef.current?.reload();
@@ -394,8 +400,10 @@ function ProductCardsPage({ productId }) {
             : false
         }
         request={async (params) => {
+          listRequestRef.current?.abort();
           clearSelection();
           const controller = new AbortController();
+          listRequestRef.current = controller;
           requests.current.add(controller);
           let res;
           try {
@@ -409,6 +417,7 @@ function ProductCardsPage({ productId }) {
             return { data: [], total: 0, success: false };
           } finally {
             requests.current.delete(controller);
+            if (listRequestRef.current === controller) listRequestRef.current = null;
           }
           if (controller.signal.aborted) return { data: [], total: 0, success: false };
           const body = res.data ?? {};

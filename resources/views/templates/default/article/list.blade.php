@@ -78,8 +78,7 @@
             <div class="ws-article-stack">
                 @foreach($articles as $article)
                 @php
-                    $rawExcerpt = (string) ($article->summary ?: $article->content);
-                    $cleanExcerpt = trim((string) preg_replace('/\s+/u', ' ', strip_tags((string) preg_replace('/\[\[product:\d+\]\]/', '', $rawExcerpt))));
+                    $cleanExcerpt = \App\Support\Seo::excerpt($article->summary ?: $article->content, 140);
                     $coverImg = \App\Support\SafeUrl::asset($article->cover_image);
                 @endphp
                 <article class="ws-article-card {{ $coverImg ? 'has-cover' : '' }}">

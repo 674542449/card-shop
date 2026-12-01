@@ -16,7 +16,7 @@ class CouponController extends Controller
     public function productOptions(Request $request)
     {
         $pageSize = AdminListQuery::pageSize($request, 50, [
-            'q' => 'nullable|string|max:200', 'include' => 'nullable|integer|min:1|max:2147483647',
+            'q' => 'nullable|string|max:200', 'include' => 'nullable|integer|min:1|max:' . PHP_INT_MAX,
         ]);
         $query = Product::query()->select(['id', 'name', 'is_active']);
         if ($request->filled('q')) {
@@ -102,9 +102,9 @@ class CouponController extends Controller
             // coupon created with the default impossible to save again.
             'max_uses' => 'nullable|integer|min:0|max:2147483647',
             'min_amount' => 'nullable|numeric|min:0|decimal:0,2|max:99999999.99',
-            'starts_at' => 'nullable|date',
+            'starts_at' => 'nullable|date|after_or_equal:1970-01-01|before_or_equal:9999-12-31 23:59:59',
             'is_active' => 'boolean',
-            'expires_at' => array_filter(['nullable', 'date', $request->filled('starts_at') ? 'after:starts_at' : null]),
+            'expires_at' => array_filter(['nullable', 'date', 'after_or_equal:1970-01-01', 'before_or_equal:9999-12-31 23:59:59', $request->filled('starts_at') ? 'after:starts_at' : null]),
         ]);
 
         if (empty($data['code'])) {
@@ -112,6 +112,11 @@ class CouponController extends Controller
         }
         $data['min_amount'] = $data['min_amount'] ?? 0;
         $data['max_uses'] = $data['max_uses'] ?? 0;
+        foreach (['starts_at', 'expires_at'] as $dateKey) {
+            if (array_key_exists($dateKey, $data)) {
+                $data[$dateKey] = AdminListQuery::normalizeDateTime($data[$dateKey]);
+            }
+        }
 
         $coupon = Coupon::create($data);
         OperationLog::log('创建优惠码', 'coupon', $coupon->id, $coupon->code);
@@ -126,8 +131,8 @@ class CouponController extends Controller
             $request->merge(['code' => $trimmedCode === '' ? null : $trimmedCode]);
         }
         $request->merge([
-            'starts_at' => $request->input('starts_at', $coupon->starts_at?->format('Y-m-d H:i:s')),
-            'expires_at' => $request->input('expires_at', $coupon->expires_at?->format('Y-m-d H:i:s')),
+            'starts_at' => AdminListQuery::normalizeDateTime($request->input('starts_at', $coupon->starts_at?->format('Y-m-d H:i:s'))),
+            'expires_at' => AdminListQuery::normalizeDateTime($request->input('expires_at', $coupon->expires_at?->format('Y-m-d H:i:s'))),
         ]);
         $data = $request->validate([
             'code' => 'nullable|string|max:50|unique:coupons,code,' . $coupon->id,
@@ -150,14 +155,19 @@ class CouponController extends Controller
             // coupon created with the default impossible to save again.
             'max_uses' => 'nullable|integer|min:0|max:2147483647',
             'min_amount' => 'nullable|numeric|min:0|decimal:0,2|max:99999999.99',
-            'starts_at' => 'nullable|date',
+            'starts_at' => 'nullable|date|after_or_equal:1970-01-01|before_or_equal:9999-12-31 23:59:59',
             'is_active' => 'boolean',
-            'expires_at' => array_filter(['nullable', 'date', $request->filled('starts_at') ? 'after:starts_at' : null]),
+            'expires_at' => array_filter(['nullable', 'date', 'after_or_equal:1970-01-01', 'before_or_equal:9999-12-31 23:59:59', $request->filled('starts_at') ? 'after:starts_at' : null]),
         ]);
 
         foreach (['min_amount', 'max_uses'] as $key) {
             if (array_key_exists($key, $data) && $data[$key] === null) {
                 $data[$key] = 0;
+            }
+        }
+        foreach (['starts_at', 'expires_at'] as $dateKey) {
+            if (array_key_exists($dateKey, $data)) {
+                $data[$dateKey] = AdminListQuery::normalizeDateTime($data[$dateKey]);
             }
         }
         if (array_key_exists('code', $data) && !$data['code']) {
@@ -172,6 +182,9 @@ class CouponController extends Controller
 
     public function destroy(Coupon $coupon)
     {
+        if ($coupon->orders()->exists()) {
+            return response()->json(['message' => '该优惠码已有历史订单关联，无法直接删除；请将其切换为停用状态。'], 422);
+        }
         OperationLog::log('删除优惠码', 'coupon', $coupon->id, $coupon->code);
         $coupon->delete();
 

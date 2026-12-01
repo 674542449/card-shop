@@ -139,3 +139,112 @@ test('firefox fallback masks secret inputs via type=password when -webkit-text-s
     assert.equal(toggleAttrs['aria-pressed'], 'false');
     assert.equal(toggleBtn.textContent, '显示');
 });
+test('countdown reaching 00:00 while a poll is in flight queues a post-deadline check', async () => {
+    let now = 0, nextId = 0, reloads = 0, calls = 0, intervalFn = null;
+    const timers = new Map();
+    let resolveFirstFetch = null;
+    const status = {textContent: ''};
+    const verify = {hidden: true};
+    const retry = {disabled: false, addEventListener: () => {}};
+    const timeNode = {textContent: '00:05'};
+    const countdown = {dataset: {expires: new Date(5000).toISOString()}, querySelector: sel => sel === '.time' ? timeNode : null};
+    const polling = {dataset: {orderNo: 'RACE-1', expires: new Date(5000).toISOString()}, querySelector: sel => ({'[data-payment-status]': status, '[data-payment-recheck]': retry, '[data-payment-verify]': verify})[sel]};
+    class ClockDate extends Date { static now() { return now; } }
+    const document = {
+        getElementById: id => ({'payment-polling': polling, 'countdown-timer': countdown})[id] || null,
+        querySelectorAll: () => [],
+        addEventListener: (ev, fn) => { if (ev === 'DOMContentLoaded') document.start = fn; },
+    };
+    const context = {
+        document,
+        window: {addEventListener(){}, location: {reload(){ reloads++; }}},
+        navigator: {},
+        Date: ClockDate,
+        AbortController,
+        setTimeout: (fn, delay) => { timers.set(++nextId, {fn, due: now + delay}); return nextId; },
+        clearTimeout: id => timers.delete(id),
+        setInterval: fn => { intervalFn = fn; return 99; },
+        clearInterval: () => { intervalFn = null; },
+        fetch: () => {
+            calls++;
+            if (calls === 1) {
+                return new Promise(res => { resolveFirstFetch = res; });
+            }
+            return Promise.resolve({ok: true, status: 200, redirected: false, json: async () => ({status: 'paid'})});
+        },
+    };
+    vm.runInNewContext(code, context);
+    document.start();
+    assert.equal(calls, 1);
+
+    // Countdown hits 00:00 while fetch #1 is still in flight (paymentBusy === true)
+    now = 5000;
+    intervalFn();
+    assert.equal(timeNode.textContent, '00:00');
+    assert.equal(calls, 1);
+
+    // Fetch #1 finishes returning stale 'pending' -> must schedule post-deadline follow-up check (800ms)
+    resolveFirstFetch({ok: true, status: 200, redirected: false, json: async () => ({status: 'pending'})});
+    await flush();
+    now = 6000;
+    for (const [id, t] of [...timers]) {
+        if (t.due <= now) { timers.delete(id); t.fn(); }
+    }
+    await flush();
+    assert.equal(calls, 2);
+    assert.equal(reloads, 1);
+});
+test('form[data-guard] preserves child svg inside submit button across submit and bfcache restore', () => {
+    const labelSpan = {textContent: '立即购买'};
+    const svgIcon = {tagName: 'SVG'};
+    const submitBtn = {
+        disabled: false,
+        dataset: {},
+        textContent: '立即购买',
+        classList: {add(){}, remove(){}},
+        querySelector: sel => sel === 'svg' ? svgIcon : (sel === 'span' ? labelSpan : null),
+    };
+    let submitHandler = null;
+    let pageShowHandler = null;
+    const form = {
+        checkValidity: () => true,
+        querySelector: sel => sel === 'button[type="submit"]' ? submitBtn : null,
+        addEventListener: (ev, fn) => { if (ev === 'submit') submitHandler = fn; },
+    };
+    const document = {
+        getElementById: () => null,
+        querySelectorAll: sel => {
+            if (sel === 'form[data-guard]') return [form];
+            if (sel === 'form[data-guard] button[type="submit"]') return [submitBtn];
+            return [];
+        },
+        addEventListener: (ev, fn) => { if (ev === 'DOMContentLoaded') document.start = fn; },
+    };
+    const context = {
+        document,
+        window: {
+            CSS: {supports: () => true},
+            addEventListener: (ev, fn) => { if (ev === 'pageshow') pageShowHandler = fn; },
+            location: {reload(){}},
+        },
+        navigator: {},
+        Date,
+        AbortController,
+        setTimeout,
+        clearTimeout,
+        setInterval,
+        clearInterval,
+    };
+    vm.runInNewContext(code, context);
+    document.start();
+
+    submitHandler({defaultPrevented: false});
+    assert.equal(submitBtn.disabled, true);
+    assert.equal(labelSpan.textContent, '处理中...');
+    assert.equal(submitBtn.querySelector('svg'), svgIcon);
+
+    pageShowHandler({persisted: true});
+    assert.equal(submitBtn.disabled, false);
+    assert.equal(labelSpan.textContent, '立即购买');
+    assert.equal(submitBtn.querySelector('svg'), svgIcon);
+});

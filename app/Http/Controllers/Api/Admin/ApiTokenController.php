@@ -34,6 +34,9 @@ class ApiTokenController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate(['name' => 'required|string|max:100'] + $this->quotaRules());
+        if (array_key_exists('expires_at', $data)) {
+            $data['expires_at'] = AdminListQuery::normalizeDateTime($data['expires_at']);
+        }
         $plainToken = Str::random(64);
         $token = ApiToken::create([
             'name' => $data['name'],
@@ -53,6 +56,9 @@ class ApiTokenController extends Controller
             'name' => 'sometimes|required|string|max:100',
             'is_active' => 'sometimes|required|boolean',
         ] + $this->quotaRules());
+        if (array_key_exists('expires_at', $data)) {
+            $data['expires_at'] = AdminListQuery::normalizeDateTime($data['expires_at']);
+        }
         $apiToken->update($data);
         OperationLog::log('更新 API 令牌', 'api_token', $apiToken->id, $apiToken->name);
 
@@ -74,15 +80,13 @@ class ApiTokenController extends Controller
             'orders_per_minute' => 'sometimes|required|integer|min:1|max:600',
             'max_pending_orders' => 'sometimes|required|integer|min:1|max:1000',
             'max_pending_quantity' => 'sometimes|required|integer|min:1|max:100000',
-            'expires_at' => 'nullable|date',
+            'expires_at' => 'nullable|date|after_or_equal:1970-01-01|before_or_equal:9999-12-31 23:59:59',
             'scopes' => 'nullable|array',
             'scopes.*' => 'string|in:products:read,orders:create,orders:query,orders:cancel',
             'allowed_ips' => 'nullable|array|max:100',
             'allowed_ips.*' => ['bail', 'string', function ($attribute, $value, $fail) {
-                $parts = explode('/', $value); $address = $parts[0];
-                if (!filter_var($address, FILTER_VALIDATE_IP) || count($parts) > 2
-                    || (isset($parts[1]) && (!ctype_digit($parts[1]) || (int) $parts[1] > (str_contains($address, ':') ? 128 : 32)))) {
-                    $fail('请填写有效 IP 地址或 CIDR 网段。');
+                if (!\App\Support\IpAddress::isValidIpOrCidr((string) $value)) {
+                    $fail('请填写有效 IP 地址或 CIDR 网段（不允许 /0 全通网段）。');
                 }
             }],
         ];

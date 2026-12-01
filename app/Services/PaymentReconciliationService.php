@@ -33,7 +33,8 @@ class PaymentReconciliationService
                     }
                     if (($data['out_trade_no'] ?? '') !== $order->order_no || (string) ($data['pid'] ?? '') !== $pid
                         || ($data['type'] ?? '') !== ($order->payment_method === 'alipay' ? 'alipay' : 'wxpay')
-                        || (array_key_exists('fiat', $data) && $data['fiat'] !== 'CNY')) {
+                        || (array_key_exists('fiat', $data) && $data['fiat'] !== 'CNY')
+                        || (array_key_exists('currency', $data) && $data['currency'] !== 'CNY')) {
                         throw new \DomainException('网关返回订单或商户不匹配，未确认支付。');
                     }
                     $paid = in_array($data['status'] ?? null, [1, '1'], true);
@@ -77,6 +78,7 @@ class PaymentReconciliationService
                             || (array_key_exists('trade_id', $statusData) && $statusData['trade_id'] !== $trade)
                             || (array_key_exists('order_id', $data) && $data['order_id'] !== $order->order_no)
                             || (array_key_exists('fiat', $data) && $data['fiat'] !== 'CNY')
+                            || (array_key_exists('currency', $data) && $data['currency'] !== 'CNY')
                             || (array_key_exists('trade_type', $data) && $data['trade_type'] !== $expectedTradeType)) {
                             throw new \DomainException('当前 EPUSDT 版本不支持安全查询，请使用回调或人工核对。');
                         }
@@ -85,8 +87,12 @@ class PaymentReconciliationService
                     }
                     $channel = 'epusdt';
                     $details = ['currency' => 'USDT'];
-                    if (isset($data['actual_amount']) && is_scalar($data['actual_amount']) && preg_match('/^\d{1,16}(?:\.\d{1,8})?$/D', (string) $data['actual_amount'])) {
-                        $details['actual_amount'] = (string) $data['actual_amount'];
+                    $rawActual = $data['actual_amount'] ?? null;
+                    if (is_float($rawActual)) {
+                        $rawActual = \App\Support\UsdtSignatureValue::decimal($rawActual);
+                    }
+                    if ((is_string($rawActual) || is_int($rawActual)) && preg_match('/^\d{1,16}(?:\.\d{1,8})?$/D', (string) $rawActual) && bccomp((string) $rawActual, '0', 8) > 0) {
+                        $details['actual_amount'] = (string) $rawActual;
                     }
                     if (isset($data['network']) && is_string($data['network']) && strlen($data['network']) <= 40) {
                         $details['network'] = $data['network'];
@@ -101,10 +107,12 @@ class PaymentReconciliationService
                     throw new \DomainException('人工支付订单无需查询网关。');
                 }
                 if ($paid) {
-                    if (! is_scalar($amount) || ! is_string($trade) || strlen($trade) > 100 || $trade === '') {
+                    if ((! is_string($amount) && ! is_int($amount) && ! is_float($amount))
+                        || ! is_string($trade) || strlen($trade) > 100 || $trade === '') {
                         throw new \DomainException('网关查询缺少有效金额或交易号。');
                     }
-                    $result = app(OrderFulfilmentService::class)->fulfilFromGateway($order->order_no, $trade, (string) $amount, $channel, $details);
+                    $normalizedAmount = is_float($amount) ? \App\Support\UsdtSignatureValue::decimal($amount) : (string) $amount;
+                    $result = app(OrderFulfilmentService::class)->fulfilFromGateway($order->order_no, $trade, $normalizedAmount, $channel, $details);
                     if ($result->status === 'refused' && ! $result->needsOperatorAttention) {
                         throw new \DomainException('网关付款金额或渠道不匹配，未确认支付。');
                     }

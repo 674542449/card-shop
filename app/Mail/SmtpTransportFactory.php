@@ -14,6 +14,15 @@ class SmtpTransportFactory
         if ($config['invalid_configuration'] ?? false) {
             throw new \RuntimeException('SMTP configuration is invalid.');
         }
+        $rawHost = trim((string) ($config['host'] ?? ''));
+        if ($rawHost !== '') {
+            $bareIpv6 = trim($rawHost, '[]');
+            $isIpv6 = filter_var($bareIpv6, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false;
+            $probeUrl = 'https://' . ($isIpv6 ? '[' . $bareIpv6 . ']' : $rawHost);
+            if (\App\Support\SafeUrl::outboundGateway($probeUrl) === null) {
+                throw new \RuntimeException('SMTP host is not an allowed outbound address.');
+            }
+        }
         $config += ['require_tls' => true];
         $scheme = $config['scheme'] ?? ((int) ($config['port'] ?? 0) === 465 ? 'smtps' : 'smtp');
         $transport = (new EsmtpTransportFactory)->create(new Dsn($scheme, $config['host'],

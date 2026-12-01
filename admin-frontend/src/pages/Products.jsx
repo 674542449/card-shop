@@ -581,7 +581,22 @@ export default function Products() {
         form={{ name: 'products-search', initialValues: { is_active: initialActive, low_stock: lowStockOnly ? '1' : undefined } }}
         request={async (params) => {
           const res = await getProducts({ page: params.current, per_page: params.pageSize, ...params });
-          return toTablePage(res);
+          const page = toTablePage(res);
+          setSelectedRowsMap((prev) => {
+            if (Object.keys(prev).length === 0) return prev;
+            let changed = false;
+            const next = { ...prev };
+            for (const row of page.data || []) {
+              if (row && row.id != null && next[row.id]) {
+                if (next[row.id].name !== row.name || next[row.id].price !== row.price) {
+                  next[row.id] = { id: row.id, name: row.name, price: row.price };
+                  changed = true;
+                }
+              }
+            }
+            return changed ? next : prev;
+          });
+          return page;
         }}
         toolBarRender={() =>
           canWrite

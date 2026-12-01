@@ -15,10 +15,10 @@ class LogController extends Controller
             'action' => 'nullable|string|max:100',
             'target_type' => 'nullable|string|max:100',
             'admin' => 'nullable|string|max:100',
-            'date_from' => 'nullable|date_format:Y-m-d',
-            'date_to' => 'nullable|date_format:Y-m-d',
-            'start_date' => 'nullable|date_format:Y-m-d',
-            'end_date' => 'nullable|date_format:Y-m-d',
+            'date_from' => 'nullable|date_format:Y-m-d|after_or_equal:1970-01-01|before_or_equal:9999-12-31',
+            'date_to' => 'nullable|date_format:Y-m-d|after_or_equal:1970-01-01|before_or_equal:9999-12-31',
+            'start_date' => 'nullable|date_format:Y-m-d|after_or_equal:1970-01-01|before_or_equal:9999-12-31',
+            'end_date' => 'nullable|date_format:Y-m-d|after_or_equal:1970-01-01|before_or_equal:9999-12-31',
         ]);
         $query = OperationLog::with('admin:id,username');
 

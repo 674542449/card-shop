@@ -152,6 +152,10 @@ if [ "$DRY_RUN" = "1" ]; then
     exit 0
 fi
 
+if [ "${CARDSHOP_DOCKER_BIN:-docker}" = "docker" ] && [ "$(id -u)" != "0" ]; then
+    die "正式恢复需要 root 权限以设置密钥与环境文件的 root:33 (www-data) 权限，请使用 sudo bash scripts/restore.sh 运行。"
+fi
+
 if [ "$ASSUME_YES" != "1" ] && { [ -t 0 ] || [ -e /dev/tty ]; }; then
     echo ""
     warn "即将使用 $BASENAME 覆盖正式数据库与上传文件（恢复前会自动先创建一份安全快照）。"

@@ -57,9 +57,7 @@
         <section class="ml-article-feed" aria-label="文章列表">
             @forelse($articles as $article)
             @php
-                $summaryRaw = (string) preg_replace('/\[\[product:\d+\]\]/', ' ', (string) $article->summary);
-                $summaryRaw = (string) preg_replace('/<\/(?:h[1-6]|p|div|li|tr|blockquote)>|<br\s*\/?>/i', ' ', $summaryRaw);
-                $summaryText = trim((string) preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($summaryRaw), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+                $summaryText = \App\Support\Seo::excerpt($article->summary ?: $article->content, 130);
                 $coverThumb = \App\Support\SafeUrl::asset($article->cover_image);
             @endphp
             <article class="ml-article-card">

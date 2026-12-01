@@ -15,9 +15,9 @@
     $lowestPrice = $hasWholesale ? min((float) $product->price, (float) $tiers->min('price')) : (float) $product->price;
     $showFromUnit = $hasWholesale && $lowestPrice < (float) $product->price;
 
-    $plainDesc = trim((string) preg_replace('/\s+/u', ' ', strip_tags((string) $product->description)));
+    $plainDesc = \App\Support\Seo::excerpt($product->description, 64);
     $shortDesc = $plainDesc !== ''
-        ? \Illuminate\Support\Str::limit($plainDesc, 64)
+        ? $plainDesc
         : '订单提交后自动预留库存，支付核验完成后自动发放卡密凭据。';
 
     $catName = $product->category?->name ?? '默认分类';

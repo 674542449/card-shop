@@ -14,7 +14,7 @@ class HomeController extends Controller
 {
     public function index(Request $request)
     {
-        $request->validate(['q' => 'nullable|string|max:200', 'page' => 'nullable|integer|min:1']);
+        $request->validate(['q' => 'nullable|string|max:200', 'page' => 'nullable|integer|min:1|max:1000000']);
         $categories = Category::active()
             ->ordered()
             ->withCount(['products' => function ($query) {

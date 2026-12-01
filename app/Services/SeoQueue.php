@@ -37,7 +37,7 @@ class SeoQueue
 
     public function enqueue(string $path, string $revision): void
     {
-        $url = rtrim((string) setting('site_url', config('app.url')), '/').$path;
+        $url = \App\Support\Seo::url($path);
         foreach (['baidu' => 'baidu_push_token', 'indexnow' => 'bing_indexnow_key'] as $provider => $key) {
             if (! setting($key)) {
                 continue;

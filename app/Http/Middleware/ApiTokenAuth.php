@@ -62,7 +62,7 @@ class ApiTokenAuth
         // New actions receive no permission until deliberately mapped above,
         // including legacy all-scope tokens. An unknown route must fail closed.
         if ($scope === null || ($apiToken->scopes !== null && !in_array($scope, $apiToken->scopes, true))
-            || ($apiToken->allowed_ips && !\Symfony\Component\HttpFoundation\IpUtils::checkIp($request->ip(), $apiToken->allowed_ips))) {
+            || ($apiToken->allowed_ips && !collect($apiToken->allowed_ips)->contains(fn (string $entry) => \App\Support\IpAddress::matchesEntry((string) $request->ip(), $entry)))) {
             return response()->json(['message' => 'API 令牌没有此访问权限或来源 IP 不允许。'], 403)->header('Cache-Control', 'no-store');
         }
 

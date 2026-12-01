@@ -31,13 +31,24 @@ export default function RichTextEditor({ value, onChange, placeholder = '请输�
     const next = safeValue;
     if (next !== lastEmitted.current) {
       syncingRef.current = true;
-      lastEmitted.current = next;
       setHtml(next);
-      queueMicrotask(() => {
+      if (editor) {
+        try {
+          editor.setHtml(next);
+          lastEmitted.current = editor.isEmpty() ? '' : sanitizeEditorHtml(editor.getHtml());
+        } catch {
+          lastEmitted.current = next;
+        }
+      } else {
+        lastEmitted.current = next;
+      }
+      const timer = setTimeout(() => {
         syncingRef.current = false;
-      });
+      }, 0);
+      return () => clearTimeout(timer);
     }
-  }, [safeValue]);
+    return undefined;
+  }, [safeValue, editor]);
 
   // wangEditor instances hold DOM listeners and a global registry entry. Without an
   // explicit destroy they leak and the next Drawer/Modal open renders a dead editor.
@@ -67,14 +78,18 @@ export default function RichTextEditor({ value, onChange, placeholder = '请输�
       MENU_CONF: {
         uploadImage: {
           async customUpload(file, insertFn) {
-            if (disabled) return;
+            if (disabledRef.current) return;
+            if (file && file.size > 2 * 1024 * 1024) {
+              message.error('上传图片大小不能超过 2 MB');
+              return;
+            }
             try {
               const res = await uploadImage(file);
               const url = res.data?.url;
               if (!url) {
                 throw new Error('上传失败');
               }
-              insertFn(url, file.name || '', url);
+              insertFn(url, file.name || '', '');
             } catch (err) {
               message.error(err.response?.data?.message || '图片上传失败');
             }
@@ -82,7 +97,7 @@ export default function RichTextEditor({ value, onChange, placeholder = '请输�
         },
       },
     }),
-    [placeholder, disabled]
+    [placeholder]
   );
 
   const handleChange = (ed) => {

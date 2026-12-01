@@ -31,13 +31,30 @@ class Seo
 
     /**
      * Builds a canonical absolute URL under `canonicalOrigin()`.
+     * Percent-encodes non-ASCII or unsafe path segments (e.g. CJK slugs) for RFC 3986 / Sitemap compliance.
      */
     public static function url(string $path = '/'): string
     {
         $origin = self::canonicalOrigin();
-        $trimmed = ltrim($path, '/');
+        [$rawPath, $query] = array_pad(explode('?', $path, 2), 2, null);
+        $trimmed = ltrim($rawPath, '/');
+        if ($trimmed === '') {
+            return $query !== null && $query !== '' ? $origin . '?' . $query : $origin;
+        }
 
-        return $trimmed === '' ? $origin : $origin . '/' . $trimmed;
+        $segments = array_map(static function (string $seg): string {
+            if ($seg === '' || preg_match('/[^\x21-\x7E]|["#<>\\\\^`{|}]/', $seg) !== 1) {
+                return $seg;
+            }
+
+            return rawurlencode(rawurldecode($seg));
+        }, explode('/', $trimmed));
+
+        $encodedPath = implode('/', $segments);
+
+        return $query !== null && $query !== ''
+            ? $origin . '/' . $encodedPath . '?' . $query
+            : $origin . '/' . $encodedPath;
     }
 
     /**
@@ -114,7 +131,8 @@ class Seo
         }
 
         $withoutShortcodes = (string) preg_replace('/\[\[product:\d+\]\]/', ' ', $raw);
-        $decoded = html_entity_decode(strip_tags($withoutShortcodes), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $withBlockSpaces = (string) preg_replace('/<\/(?:h[1-6]|p|div|li|tr|td|th|blockquote|section|article|pre)>|<br\s*\/?>/i', ' ', $withoutShortcodes);
+        $decoded = html_entity_decode(strip_tags($withBlockSpaces), ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $normalized = trim((string) preg_replace('/\s+/u', ' ', $decoded));
 
         return $normalized !== '' ? Str::limit($normalized, $limit) : '';

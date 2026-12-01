@@ -4,6 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="color-scheme" content="light dark">
+    <script>
+        try {
+            var t = localStorage.getItem('ui-theme');
+            if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-ui-theme', t);
+        } catch (e) {}
+    </script>
     <meta name="robots" content="noindex, follow">
     <title>页面不存在（404）</title>
     <style>
@@ -16,8 +22,20 @@
             --accent: #2f5fd0;
             --btn-sec: #edf0f5;
         }
+        :root[data-ui-theme="dark"] {
+            color-scheme: dark;
+            --bg: #131720;
+            --surface: #1b212c;
+            --ink: #e6eaf2;
+            --muted: #9aa4b6;
+            --accent: #3b6be0;
+            --btn-sec: #262e3d;
+        }
+        :root[data-ui-theme="light"] {
+            color-scheme: light;
+        }
         @media (prefers-color-scheme: dark) {
-            :root {
+            :root:not([data-ui-theme="light"]) {
                 --bg: #131720;
                 --surface: #1b212c;
                 --ink: #e6eaf2;

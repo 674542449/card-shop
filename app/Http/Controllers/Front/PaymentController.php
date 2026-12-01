@@ -108,9 +108,9 @@ class PaymentController extends Controller
             return redirect('/')->withErrors(['error' => '订单不存在']);
         }
 
-        // 一律送回订单支付页，不写 session、不按 isPaid 分支授权。
-        // pay() 会自行决定：已支付且本会话确实拥有该订单 -> 显示卡密；已支付但当前会话
-        // 无凭证 -> 引导去 /order/query 用邮箱+查询密码验证；仍待支付 -> 继续轮询。
+        // 一律送回订单支付页（不附带 ?sig=，防止攻击者重放对称 MD5 出站参数换取免会话签名），
+        // 不写 session、不按 isPaid 分支授权。pay() 会自行决定：已支付且本会话确实拥有该订单 -> 显示卡密；
+        // 已支付但当前会话无凭证 -> 引导去 /order/query 用邮箱+查询密码验证；仍待支付 -> 继续轮询。
         return redirect('/order/pay/' . $order->order_no);
     }
 

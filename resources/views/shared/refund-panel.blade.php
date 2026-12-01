@@ -23,7 +23,7 @@
         @if(!$refundEnabled)
         <p>店主暂未开放退款申请；已有申请仍会继续处理。</p>
         @elseif(bccomp($refundBalance['available'], '0', 2) > 0)
-        <details><summary>申请退款</summary><p>提交后由店主审核，进度变化将发送到下单邮箱。</p>
+        <details @if(old('reason') !== null || $errors->has('amount') || $errors->has('reason')) open @endif><summary>申请退款</summary><p>提交后由店主审核，进度变化将发送到下单邮箱。</p>
             <form method="POST" action="/order/refund/{{ $order->order_no }}" data-guard>
                 @csrf
                 <label for="refund-amount">退款金额（元）</label>

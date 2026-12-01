@@ -46,10 +46,10 @@ class OrderController extends Controller
             'order_no' => 'nullable|string|max:100',
             'email' => 'nullable|string|max:254',
             'keyword' => 'nullable|string|max:254',
-            'date_from' => 'nullable|date_format:Y-m-d',
-            'date_to' => 'nullable|date_format:Y-m-d',
-            'start_date' => 'nullable|date_format:Y-m-d',
-            'end_date' => 'nullable|date_format:Y-m-d',
+            'date_from' => 'nullable|date_format:Y-m-d|after_or_equal:1970-01-01|before_or_equal:9999-12-31',
+            'date_to' => 'nullable|date_format:Y-m-d|after_or_equal:1970-01-01|before_or_equal:9999-12-31',
+            'start_date' => 'nullable|date_format:Y-m-d|after_or_equal:1970-01-01|before_or_equal:9999-12-31',
+            'end_date' => 'nullable|date_format:Y-m-d|after_or_equal:1970-01-01|before_or_equal:9999-12-31',
         ]);
         if ($request->filled('status')) {
             $query->where('status', $request->status);
@@ -156,7 +156,7 @@ class OrderController extends Controller
         AdminPolicy::authorize($request->attributes->get('admin'), 'orders.replace_cards');
         $data = $request->validate([
             'card_ids' => 'required|array|min:1|max:200',
-            'card_ids.*' => 'required|integer|min:1|max:2147483647|distinct',
+            'card_ids.*' => 'required|integer|min:1|max:' . PHP_INT_MAX . '|distinct',
             'reason' => 'required|string|max:2000', 'request_token' => 'required|uuid',
         ]);
         try {

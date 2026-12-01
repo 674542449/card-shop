@@ -43,7 +43,7 @@
     <section class="m-article-list" aria-label="文章列表">
         @forelse($articles as $article)
         @php
-            $summaryText = trim((string) preg_replace('/\s+/u', ' ', strip_tags((string) preg_replace('/\[\[product:\d+\]\]/', '', (string) $article->summary))));
+            $summaryText = \App\Support\Seo::excerpt($article->summary ?: $article->content, 140);
         @endphp
         <a href="/articles/{{ $article->slug }}" class="m-article-row">
             <time class="m-article-row-date" datetime="{{ $article->created_at->toDateString() }}">

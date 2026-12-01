@@ -13,7 +13,7 @@ import { Button, message, Popconfirm, Tag, Alert } from 'antd';
 import dayjs from 'dayjs';
 import { PlusOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import { getBlacklists, createBlacklist, updateBlacklist, deleteBlacklist } from '../services/api';
-import { formatDateMinute, toTablePage } from '../utils/orderMeta';
+import { formatDateMinute, toTablePage, toShanghaiDateTimeString, isRequestCanceled } from '../utils/orderMeta';
 import { canVisit } from '../permissions';
 
 export default function Blacklists() {
@@ -128,6 +128,9 @@ export default function Blacklists() {
           const res = await getBlacklists({ page: params.current, per_page: params.pageSize, ...params });
           return toTablePage(res);
         }}
+        onRequestError={(err) => {
+          if (!isRequestCanceled(err)) message.error('加载封禁列表失败，请刷新重试');
+        }}
         toolBarRender={() => [
           canOpenSettings && (
             <Link
@@ -168,7 +171,7 @@ export default function Blacklists() {
             const data = {
               ...values,
               reason: values.reason ?? null,
-              expires_at: values.expires_at ?? null,
+              expires_at: toShanghaiDateTimeString(values.expires_at),
             };
             if (editingRecord) {
               await updateBlacklist(editingRecord.id, data);

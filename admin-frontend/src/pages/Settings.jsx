@@ -293,6 +293,44 @@ function SaveStatus({ state, dirtyCount }) {
 
 const SETTING_TAB_KEYS = new Set(['basic', 'seo', 'payment', 'mail', 'telegram', 'order', 'security', 'backup']);
 
+const SECRET_SETTING_KEYS = new Set([
+  'epay_merchant_key',
+  'epusdt_api_token',
+  'mail_password',
+  'telegram_bot_token',
+  'telegram_broadcast_bot_token',
+  'turnstile_secret_key',
+  'baidu_push_token',
+  'backup_s3_secret_key',
+  'backup_r2_secret_key',
+  'backup_oss_secret_key',
+  'backup_cos_secret_key',
+]);
+
+function resolveSettingFieldTab(fieldName) {
+  const key = Array.isArray(fieldName) ? String(fieldName[0] || '') : String(fieldName || '');
+  if (key.startsWith('backup_')) return 'backup';
+  if (key.startsWith('mail_') || key.startsWith('email_')) return 'mail';
+  if (key.startsWith('epay_') || key.startsWith('epusdt_') || key === 'usdt_gateway' || key === 'payment_reconciliation_enabled') {
+    return 'payment';
+  }
+  if (key.startsWith('telegram_')) return 'telegram';
+  if (key.startsWith('seo_') || key === 'site_url' || key === 'bing_indexnow_key' || key === 'baidu_push_token') return 'seo';
+  if (key === 'refund_enabled') return 'order';
+  if (
+    key.startsWith('turnstile_') ||
+    key.startsWith('honeypot_') ||
+    key.startsWith('order_') ||
+    key === 'blacklist_enabled' ||
+    key === 'cross_site_guard_enabled' ||
+    key === 'form_honeypot_enabled' ||
+    key === 'checkout_require_key'
+  ) {
+    return 'security';
+  }
+  return 'basic';
+}
+
 function SettingsForm({
   form,
   canWrite,
@@ -304,6 +342,7 @@ function SettingsForm({
   footerActions,
   onValuesChange,
   onFinish,
+  onFinishFailed,
 }) {
   const hydratedRef = useRef(false);
 
@@ -324,6 +363,7 @@ function SettingsForm({
       initialValues={initialValues}
       onValuesChange={onValuesChange}
       onFinish={onFinish}
+      onFinishFailed={onFinishFailed}
       submitter={false}
     >
       <Tabs activeKey={activeTab} onChange={onTabChange} items={tabItems} tabBarExtraContent={topActions} />
@@ -529,6 +569,19 @@ export default function Settings() {
           effectivePayload[k] = fallbackVal;
         }
       }
+      const remaskedSecrets = {};
+      for (const secretKey of SECRET_SETTING_KEYS) {
+        if (!Object.prototype.hasOwnProperty.call(effectivePayload, secretKey)) continue;
+        const val = effectivePayload[secretKey];
+        const isBlank = val == null || String(val).trim() === '';
+        if (/^backup_(s3|r2|oss|cos)_secret_key$/.test(secretKey) && isBlank && savedValuesRef.current[secretKey] === '********') {
+          effectivePayload[secretKey] = '********';
+          remaskedSecrets[secretKey] = '********';
+        } else if (!isBlank && val !== '********') {
+          effectivePayload[secretKey] = '********';
+          remaskedSecrets[secretKey] = '********';
+        }
+      }
       const nextSaved = { ...savedValuesRef.current, ...effectivePayload };
       savedValuesRef.current = nextSaved;
       const remaining = {};
@@ -544,6 +597,11 @@ export default function Settings() {
           !Object.prototype.hasOwnProperty.call(remaining, k)
         ) {
           form.setFieldValue(k, fallbackVal);
+        }
+      }
+      for (const [secretKey, maskedVal] of Object.entries(remaskedSecrets)) {
+        if (!Object.prototype.hasOwnProperty.call(remaining, secretKey)) {
+          form.setFieldValue(secretKey, maskedVal);
         }
       }
       dirtyValuesRef.current = remaining;
@@ -812,6 +870,7 @@ export default function Settings() {
             <ProFormText
               name="bing_indexnow_key"
               label="IndexNow 验证密钥"
+              rules={[{ pattern: /^[A-Za-z0-9-]{8,128}$/, message: 'IndexNow 密钥须为 8–128 位字母、数字或连字符' }]}
               fieldProps={NO_AUTOFILL_IDENTIFIER_PROPS}
               extra="支持 8–128 位字母、数字或连字符；系统将自动托管对应的密钥校验文件。"
             />
@@ -841,7 +900,12 @@ export default function Settings() {
             <ProFormText name="epay_api_url" disabled={!canConfigurePrivate} label="EPay 网关接口地址" placeholder="如 https://pay.example.com" fieldProps={NO_AUTOFILL_IDENTIFIER_PROPS} />
             <ProFormText name="epay_merchant_id" disabled={!canConfigurePrivate} label="EPay 商户 ID" fieldProps={NO_AUTOFILL_IDENTIFIER_PROPS} />
           </div>
-          <ProFormText name="epay_merchant_key" disabled={!canConfigurePrivate} label="EPay 商户通信密钥" fieldProps={NO_AUTOFILL_IDENTIFIER_PROPS} />
+          <SecretField
+            name="epay_merchant_key"
+            disabled={!canConfigurePrivate}
+            label="EPay 商户通信密钥"
+            extra="已保存密钥以掩码展示，未变更请保持原样。"
+          />
 
           <div className="admin-form-section-title">USDT 加密货币网关配置</div>
           <div className="admin-form-grid-2">
@@ -857,7 +921,12 @@ export default function Settings() {
             />
             <ProFormText name="epusdt_api_url" disabled={!canConfigurePrivate} label="USDT 网关地址" placeholder="如 https://usdt.example.com" fieldProps={NO_AUTOFILL_IDENTIFIER_PROPS} />
           </div>
-          <ProFormText name="epusdt_api_token" disabled={!canConfigurePrivate} label="USDT 接口通信 Token" fieldProps={NO_AUTOFILL_IDENTIFIER_PROPS} />
+          <SecretField
+            name="epusdt_api_token"
+            disabled={!canConfigurePrivate}
+            label="USDT 接口通信 Token"
+            extra="已保存密钥以掩码展示，未变更请保持原样。"
+          />
         </>
       ),
     },
@@ -1565,6 +1634,14 @@ export default function Settings() {
         footerActions={footerActions}
         onValuesChange={handleValuesChange}
         onFinish={handleSave}
+        onFinishFailed={({ errorFields }) => {
+          const first = errorFields?.[0];
+          if (first?.name) {
+            const targetTab = resolveSettingFieldTab(first.name);
+            if (targetTab !== activeTab) handleTabChange(targetTab);
+          }
+          message.warning(first?.errors?.[0] || '部分设置项格式不正确，请修正标红字段后再保存');
+        }}
       />
     </div>
   );

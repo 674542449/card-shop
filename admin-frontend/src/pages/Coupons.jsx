@@ -12,7 +12,7 @@ import {
 import { Button, message, Popconfirm, Tag } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import api, { getCoupons, createCoupon, updateCoupon, deleteCoupon } from '../services/api';
-import { formatDateMinute, toTablePage } from '../utils/orderMeta';
+import { formatDateMinute, toTablePage, toShanghaiDateTimeString, isRequestCanceled } from '../utils/orderMeta';
 
 export default function Coupons() {
   const canWrite = useWritePermission('coupons');
@@ -178,6 +178,9 @@ export default function Coupons() {
           const res = await getCoupons({ page: params.current, per_page: params.pageSize, ...params });
           return toTablePage(res);
         }}
+        onRequestError={(err) => {
+          if (!isRequestCanceled(err)) message.error('加载优惠券列表失败，请刷新重试');
+        }}
         toolBarRender={() =>
           canWrite
             ? [
@@ -210,8 +213,8 @@ export default function Coupons() {
             const data = {
               ...values,
               product_id: values.product_id || null,
-              expires_at: values.expires_at ?? null,
-              starts_at: values.starts_at ?? null,
+              expires_at: toShanghaiDateTimeString(values.expires_at),
+              starts_at: toShanghaiDateTimeString(values.starts_at),
               min_amount: values.min_amount ?? 0,
               max_uses: values.max_uses ?? 0,
             };

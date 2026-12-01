@@ -54,6 +54,45 @@ export const formatDateMinute = (value) => (value ? dayjs(value).format('YYYY-MM
 export const formatMoney = (value) =>
   '¥' + Number(value || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+/**
+ * Normalizes a DateTimePicker value (ISO-8601 string, Dayjs instance, or plain datetime)
+ * into an explicit Asia/Shanghai `YYYY-MM-DD HH:mm:ss` string matching the backend timezone.
+ */
+export function toShanghaiDateTimeString(value) {
+  if (value == null || value === '') return null;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (trimmed === '') return null;
+    if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(trimmed)) {
+      return trimmed.length === 16 ? `${trimmed}:00` : trimmed;
+    }
+  }
+  const parsed = dayjs(value);
+  if (!parsed.isValid()) return String(value);
+  try {
+    return new Intl.DateTimeFormat('sv-SE', {
+      timeZone: 'Asia/Shanghai',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    })
+      .format(parsed.toDate())
+      .replace(',', '');
+  } catch {
+    return parsed.format('YYYY-MM-DD HH:mm:ss');
+  }
+}
+
+export function isRequestCanceled(err) {
+  return Boolean(
+    err && (err.code === 'ERR_CANCELED' || err.name === 'CanceledError' || err.name === 'AbortError')
+  );
+}
+
 /** Unwraps either a plain array response or a Laravel paginated `{ data, total }` response for ProTable. */
 export function toTablePage(res) {
   const body = res?.data ?? {};

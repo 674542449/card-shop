@@ -94,7 +94,7 @@ button.cs-qr-trigger:focus-visible .cs-qr-zoom-badge {
     transform: scale(1.08);
 }
 
-button.cs-qr-link-btn {
+:where(button.cs-qr-link-btn) {
     appearance: none;
     background: none;
     border: 0;
@@ -109,12 +109,12 @@ button.cs-qr-link-btn {
     gap: 4px;
 }
 
-button.cs-qr-link-btn:hover {
+:where(button.cs-qr-link-btn):hover {
     text-decoration: underline;
     text-underline-offset: 3px;
 }
 
-button.cs-qr-link-btn:focus-visible {
+:where(button.cs-qr-link-btn):focus-visible {
     outline: 2px solid var(--cs-qr-accent);
     outline-offset: 3px;
     border-radius: 4px;

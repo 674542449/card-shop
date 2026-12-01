@@ -51,7 +51,7 @@
 <div class="n-resource-grid n-resource-grid-index">
     @foreach($articles as $article)
     @php
-        $summaryText = trim((string) preg_replace('/\s+/u', ' ', strip_tags((string) preg_replace('/\[\[product:\d+\]\]/', '', (string) $article->summary))));
+        $summaryText = \App\Support\Seo::excerpt($article->summary ?: $article->content, 120);
         $safeCover = \App\Support\SafeUrl::asset($article->cover_image);
     @endphp
     <a href="/articles/{{ $article->slug }}" class="n-resource-card">
