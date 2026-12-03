@@ -87,14 +87,11 @@
 
         <h3 class="ws-item-heading"><a href="/product/{{ $product->slug }}" class="ws-item-title">{{ $product->name }}</a></h3>
 
+        @if($minQty > 1)
         <div class="fb-listing-meta">
-            <span>{{ $catName }}</span>
-            @if($minQty > 1)
-            <span>&middot; {{ $minQty }} 件起购</span>
-            @endif
+            <span>{{ $minQty }} 件起购</span>
         </div>
-
-        <p class="ws-item-desc">{{ $shortDesc }}</p>
+        @endif
     </div>
 
     {{-- Full-Width Facebook Dual Buttons (#E4E6EB Secondary + #0866FF Primary) --}}

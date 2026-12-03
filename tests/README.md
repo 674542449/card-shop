@@ -1,6 +1,6 @@
 # 自动化测试与回归验收
 
-适用正式版本：**v1.0.20**，核对日期：**2026-12-01**。
+适用正式版本：**v1.0.21**，核对日期：**2026-12-03**。
 
 最新双架构验收流水线：[Validate and build release #46609843739](https://github.com/674542449/card-shop/actions/runs/46609843739)（`linux/amd64` + `linux/arm64` 全部通过，运行环境 **PHP 8.5.13** / Debian 13 Trixie）：
 - 应用多架构索引：`ghcr.io/674542449/card-shop:v1.0.20`（`sha256:86c56a7f449b8b426bba28e28f4299cf690ffce29da8f5d1f266f8a069f05750`）
@@ -12,7 +12,7 @@
 
 | 验证维度 | 覆盖规模与内容 |
 | --- | --- |
-| PHP 特性与安全回归（PHPUnit） | **616 个测试（7782 条断言）**（含支付防白嫖与全栈边界红队回归 `PaymentAntiFreebieAndFullAuditTest`：过期订单 3 小时宽限与实时价格/在售复核、优惠券防物理删除与启用/有效期重占严校、已收款待核对订单锁库保护、部分退款净保留实付换卡上限、主动对账拒绝布尔金额与外币、PHP 8.5 大页码溢出防护、东八区时间归一、蜜罐白名单保留历史手动封禁、API 令牌 `/0` 网段拦截与 `::ffff:` 映射、SMTP SSRF 拦截、`shop:restore --verify-only` 密钥环预检；以及 `ComprehensiveBugFixRegressionTest`、四套独立模板视图、生产首次空库预置目录 `ProductionDemoSeedTest`、真实 PostgreSQL 备份与单事务恢复集成测试、后台 Web 一键还原队列与多目标云端异地备份） |
+| PHP 特性与安全回归（PHPUnit） | **617 个测试（7789 条断言）**（含支付防白嫖与全栈边界红队回归 `PaymentAntiFreebieAndFullAuditTest`：过期订单 3 小时宽限与实时价格/在售复核、过期订单优惠券面额/适用范围变更二次严校、优惠券防物理删除与启用/有效期重占严校、已收款待核对订单锁库保护、部分退款净保留实付换卡上限、主动对账拒绝布尔金额与外币、PHP 8.5 大页码溢出防护、东八区时间归一、蜜罐白名单保留历史手动封禁、API 令牌 `/0` 网段拦截与 `::ffff:` 映射、SMTP SSRF 拦截、`shop:restore --verify-only` 密钥环预检；以及 `ComprehensiveBugFixRegressionTest`、四套独立模板视图、生产首次空库预置目录 `ProductionDemoSeedTest`、真实 PostgreSQL 备份与单事务恢复集成测试、后台 Web 一键还原队列与多目标云端异地备份） |
 | 管理后台前端回归（Node + JSDOM） | **46 个测试**（覆盖单管理员导航、东八区时间序列化与取消请求识别、网关密钥掩码回填与跨 Tab 校验、对账告警确认裁剪与只读备份权限隐藏写按钮、全站「全部卡密」一键批量运维与商品列表批量管理卡密、SMTP 邮件投递服务启停开关、商品批量改介绍与批量调价实时预览、异步防串单、系统设置显式手动保存与禁自动填充、多目标云端备份勾选与实时连接测试、运维备份页本地一键还原/上传包弹窗/云端拉取与密码二次确认禁自动填充、蜜罐白名单一键添加、安全开关、Telegram 播报连通性测试、卡密与任务操作） |
 | 商城前台与多架构索引脚本（Node） | **21 个测试**（覆盖支付倒计时归零在途轮询截止复核、`data-guard` 提交与 `bfcache` 恢复保留按钮内嵌 SVG 图标、原生 `<dialog>` 客服二维码放大弹窗的 Invoker Commands 与 `closedby="any"` 渐进增强回退、支付状态签名轮询 `data-poll-url`、跨设备已支付终态停倒计时与隐藏支付按钮、Firefox 不支持 `-webkit-text-security` 密码遮蔽降级、`403` 停止轮询恢复、双架构镜像索引摘要与平台校验） |
 | 容器启动、恢复与守护脚本（Bash） | **7 类 Composer 启动指纹场景** + **3 项统一 `worker` 多子进程守护/故障自愈/优雅停机验证** + **5 项 `scripts/restore.sh` 一行命令换机恢复回归** + 全部 Shell 脚本语法检查 + 静态资源构建标记一致性校验 |

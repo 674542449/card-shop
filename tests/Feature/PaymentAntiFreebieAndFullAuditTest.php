@@ -596,4 +596,51 @@ class PaymentAntiFreebieAndFullAuditTest extends TestCase
             }
         }
     }
+
+    public function test_expired_order_late_payment_blocks_auto_delivery_when_coupon_discount_or_scope_was_tightened(): void
+    {
+        $product = $this->createCatalogProduct('100.00', 3);
+        $otherProduct = $this->createCatalogProduct('50.00', 2);
+        $coupon = Coupon::create([
+            'code' => 'MISTAKE99',
+            'type' => 'fixed',
+            'value' => '99.99',
+            'min_amount' => '0.00',
+            'max_uses' => 10,
+            'is_active' => true,
+        ]);
+
+        $orderService = app(OrderService::class);
+        $orderA = $orderService->createOrder([
+            'product_id' => $product->id,
+            'email' => 'late-coupon-a@example.test',
+            'query_password' => 'Pass123456',
+            'quantity' => 1,
+            'coupon_code' => 'MISTAKE99',
+            'payment_method' => 'alipay',
+            'ip' => '198.51.100.101',
+        ]);
+        $this->assertSame('0.01', (string) $orderA->total_amount);
+
+        // Order expires -> releases card & coupon slot
+        Order::whereKey($orderA->id)->update(['expires_at' => now()->subMinutes(5)]);
+        $this->assertTrue($orderService->expireOrder($orderA));
+        $this->assertSame('expired', $orderA->fresh()->status);
+
+        // Operator fixes the mistakenly oversized coupon discount (99.99 -> 10.00) while keeping coupon active
+        $coupon->update(['value' => '10.00']);
+
+        $fulfilment = app(OrderFulfilmentService::class);
+        $resA = $fulfilment->fulfilFromGateway($orderA->order_no, 'TRADE-LATE-COUPON-1', '0.01', 'epay', ['epay_type' => 'alipay']);
+        $this->assertSame('refused', $resA->status);
+        $this->assertTrue($resA->needsOperatorAttention);
+        $this->assertSame('expired', $orderA->fresh()->status);
+        $this->assertSame(0, Card::where('product_id', $product->id)->where('status', 'sold')->count());
+
+        // Also verify product_id scope tightening on an expired order is refused
+        $coupon->update(['value' => '99.99', 'product_id' => $otherProduct->id]);
+        $resScope = $fulfilment->fulfilFromGateway($orderA->order_no, 'TRADE-LATE-COUPON-2', '0.01', 'epay', ['epay_type' => 'alipay']);
+        $this->assertSame('refused', $resScope->status);
+        $this->assertSame(0, Card::where('product_id', $product->id)->where('status', 'sold')->count());
+    }
 }

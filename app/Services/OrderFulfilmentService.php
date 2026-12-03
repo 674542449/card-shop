@@ -269,6 +269,7 @@ class OrderFulfilmentService
             }
 
             $hasDiscount = bccomp((string) $order->discount_amount, '0.00', 2) > 0;
+            $lockedCoupon = null;
             if ($order->status !== 'pending' && $hasDiscount) {
                 if (!$order->coupon_id && $source !== 'manual') {
                     $reason = '原订单关联的优惠券已被移除，迟到付款无法自动核销，请人工核对网关流水后处理。';
@@ -279,7 +280,35 @@ class OrderFulfilmentService
                 }
                 if ($order->coupon_id) {
                     // Acquire Coupon row lock before Card rows to match OrderService::createOrder() and prevent AB-BA deadlocks.
-                    Coupon::whereKey($order->coupon_id)->lockForUpdate()->first();
+                    $lockedCoupon = Coupon::whereKey($order->coupon_id)->lockForUpdate()->first();
+                }
+                if ($source !== 'manual') {
+                    $subtotal = bcmul((string) $order->unit_price, (string) $order->quantity, 2);
+                    $minAmount = (string) ($lockedCoupon?->min_amount ?? '0.00');
+                    $currentDiscount = '0.00';
+                    if ($lockedCoupon && (!$lockedCoupon->product_id || $lockedCoupon->product_id === $order->product_id)
+                        && preg_match('/^\d{1,16}\.\d{2}$/D', $minAmount)
+                        && bccomp($subtotal, $minAmount, 2) >= 0
+                        && preg_match('/^\d{1,16}\.\d{2}$/D', (string) $lockedCoupon->value)
+                        && bccomp((string) $lockedCoupon->value, '0.00', 2) > 0) {
+                        if ($lockedCoupon->type === 'fixed') {
+                            $currentDiscount = (string) $lockedCoupon->value;
+                        } elseif ($lockedCoupon->type === 'percent' && bccomp((string) $lockedCoupon->value, '100.00', 2) <= 0) {
+                            $rawDiscount = bcdiv(bcmul($subtotal, (string) $lockedCoupon->value, 4), '100', 4);
+                            $currentDiscount = bcadd(bcadd($rawDiscount, '0.0050', 4), '0', 2);
+                        }
+                        $maxDiscount = bcsub($subtotal, '0.01', 2);
+                        if (bccomp($currentDiscount, $maxDiscount, 2) > 0) {
+                            $currentDiscount = $maxDiscount;
+                        }
+                    }
+                    if (!$lockedCoupon || bccomp($currentDiscount, (string) $order->discount_amount, 2) < 0) {
+                        $reason = '原订单使用的优惠券面额或适用条件已调整，迟到付款无法按历史过期折扣自动发货，请核对网关流水后人工处理。';
+                        if ($receipt) {
+                            $this->recordReview($order, $receipt, PaymentReviewCode::CouponUnavailable, $reason);
+                        }
+                        return OrderFulfilmentResult::refused($reason, $order, true);
+                    }
                 }
             }
 
